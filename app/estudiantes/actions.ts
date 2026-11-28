@@ -3,8 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { MODALIDADES } from "@/lib/logic";
 import { requireScope, assertStudentAccess, carrerasDisponibles } from "@/lib/scope";
+import { normalizeRut, formatRut } from "@/lib/rut";
+import { registrarBitacora } from "@/lib/bitacora";
 
-export type StudentActionResult = { ok: boolean; message?: string };
+/** `rut` viene en createStudent/updateStudent: el RUT (normalizado) con el que quedó guardado el estudiante. */
+export type StudentActionResult = { ok: boolean; message?: string; rut?: string };
 
 const MAX_MATERIAS = 30;
 const RENDIMIENTOS = ["alto", "medio", "bajo"];
@@ -85,6 +88,7 @@ function parseMaterias(raw: FormDataEntryValue | null): { materias: MateriaInput
 
 function parseStudent(formData: FormData) {
   return {
+    rutRaw: String(formData.get("rut") || "").trim(),
     nombre: String(formData.get("nombre") || "").trim(),
     matricula: String(formData.get("matricula") || "").trim(),
     carrera: String(formData.get("carrera") || "").trim(),
@@ -95,15 +99,29 @@ function parseStudent(formData: FormData) {
   };
 }
 
-const revalidar = (id?: string) => {
+const revalidar = (rut?: string) => {
   revalidatePath("/estudiantes");
-  if (id) revalidatePath(`/estudiantes/${id}`);
+  if (rut) revalidatePath(`/estudiantes/${rut}`);
   revalidatePath("/");
   revalidatePath("/alertas");
   revalidatePath("/atenciones");
 };
 
-const dupMatricula = (e: unknown) => (e as { code?: string })?.code === "P2002";
+/** ¿El error de Prisma es una clave duplicada (P2002)? Devuelve qué campo chocó: "rut", "matricula" u "otro". */
+function duplicado(e: unknown): "rut" | "matricula" | "otro" | null {
+  const err = e as { code?: string; meta?: { target?: unknown } };
+  if (err?.code !== "P2002") return null;
+  const t = Array.isArray(err.meta?.target) ? (err.meta!.target as string[]).join(",") : String(err.meta?.target ?? "");
+  if (/matricula/i.test(t)) return "matricula";
+  if (/rut|pkey/i.test(t)) return "rut";
+  return "otro";
+}
+
+/** Texto de las materias para comparar antes/después de editar (orden y mayúsculas no importan). */
+const firmaMaterias = (ms: { nombre: string; modalidad: string | null; asistenciaMinima: number | null; asistencia: number; rendimiento: string; evaluacionesPerdidas: number }[]) =>
+  JSON.stringify(
+    ms.map((m) => [m.nombre.toLowerCase(), m.modalidad ?? "", m.asistenciaMinima ?? "", m.asistencia, m.rendimiento, m.evaluacionesPerdidas]).sort()
+  );
 
 // Server Actions: se llaman directamente desde el <form action={...}> en el
 // cliente. Next.js se encarga del viaje red -> servidor, sin que tengas que
@@ -111,8 +129,10 @@ const dupMatricula = (e: unknown) => (e as { code?: string })?.code === "P2002";
 
 export async function createStudent(formData: FormData): Promise<StudentActionResult> {
   const scope = await requireScope();
-  const d = parseStudent(formData);
+  const { rutRaw, ...d } = parseStudent(formData);
   if (!d.nombre || !d.matricula) return { ok: false, message: "Nombre y matrícula son obligatorios." };
+  const rut = normalizeRut(rutRaw);
+  if (!rut) return { ok: false, message: rutRaw ? "El RUT no es válido (revisa el dígito verificador). Ejemplo: 12.345.678-5." : "El RUT es obligatorio." };
   if (!d.carrera) return { ok: false, message: "Selecciona la carrera." };
   if (!(await carrerasDisponibles(scope)).includes(d.carrera)) return { ok: false, message: "No puedes registrar estudiantes de esa carrera." };
   const parsed = parseMaterias(formData.get("materias"));
@@ -120,25 +140,44 @@ export async function createStudent(formData: FormData): Promise<StudentActionRe
 
   try {
     await prisma.student.create({
-      data: { ...d, materias: { create: parsed.materias.map(({ id: _id, ...m }) => m) } },
+      data: { rut, ...d, materias: { create: parsed.materias.map(({ id: _id, ...m }) => m) } },
     });
   } catch (e) {
-    if (dupMatricula(e)) return { ok: false, message: `Ya existe un estudiante con la matrícula ${d.matricula}.` };
+    const dup = duplicado(e);
+    if (dup === "rut") return { ok: false, message: `Ya existe un estudiante con el RUT ${formatRut(rut)}.` };
+    if (dup === "matricula") return { ok: false, message: `Ya existe un estudiante con la matrícula ${d.matricula}.` };
     throw e;
   }
+  await registrarBitacora({
+    tipo: "estudiante", accion: "creó",
+    titulo: `Nuevo estudiante: ${d.nombre} (${formatRut(rut)})`,
+    detalle: [
+      `Carrera: ${d.carrera} · Matrícula: ${d.matricula}`,
+      `Materias: ${parsed.materias.length ? parsed.materias.map((m) => m.nombre).join(", ") : "ninguna"}`,
+      d.riesgoManual && `Riesgo asignado manualmente: ${d.riesgoManual}`,
+      d.abandono && "Registrado con abandono.",
+    ].filter(Boolean).join("\n"),
+    actor: scope, studentRut: rut, studentNombre: d.nombre,
+  });
   revalidar();
-  return { ok: true };
+  return { ok: true, rut };
 }
 
-export async function updateStudent(id: string, formData: FormData): Promise<StudentActionResult> {
+/** `rutActual` es el RUT con el que el estudiante está guardado hoy; el formulario puede traer uno corregido. */
+export async function updateStudent(rutActual: string, formData: FormData): Promise<StudentActionResult> {
   const scope = await requireScope();
-  await assertStudentAccess(scope, id);
-  const d = parseStudent(formData);
+  await assertStudentAccess(scope, rutActual);
+  const { rutRaw, ...d } = parseStudent(formData);
   if (!d.nombre || !d.matricula) return { ok: false, message: "Nombre y matrícula son obligatorios." };
+  // Si el RUT no se tocó se acepta tal cual (así se pueden editar fichas con un RUT provisorio de la migración);
+  // si se cambió, el nuevo debe ser válido. El cambio se propaga solo a materias y atenciones (ON UPDATE CASCADE).
+  const rutNuevo = rutRaw === "" || rutRaw === rutActual || rutRaw === formatRut(rutActual) ? rutActual : normalizeRut(rutRaw);
+  if (!rutNuevo) return { ok: false, message: "El RUT no es válido (revisa el dígito verificador). Ejemplo: 12.345.678-5." };
   if (!d.carrera) return { ok: false, message: "Selecciona la carrera." };
-  const actual = await prisma.student.findUnique({ where: { id }, select: { carrera: true } });
+  const actual = await prisma.student.findUnique({ where: { rut: rutActual }, include: { materias: true } });
+  if (!actual) return { ok: false, message: "El estudiante ya no existe." };
   // Se puede conservar la carrera que ya tenía; para cambiarla debe ser una que el usuario pueda atender.
-  if (d.carrera !== actual?.carrera && !(await carrerasDisponibles(scope)).includes(d.carrera)) {
+  if (d.carrera !== actual.carrera && !(await carrerasDisponibles(scope)).includes(d.carrera)) {
     return { ok: false, message: "No puedes mover al estudiante a esa carrera." };
   }
   const parsed = parseMaterias(formData.get("materias"));
@@ -146,29 +185,70 @@ export async function updateStudent(id: string, formData: FormData): Promise<Stu
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.student.update({ where: { id }, data: d });
+      await tx.student.update({ where: { rut: rutActual }, data: { ...d, rut: rutNuevo } });
+      if (rutNuevo !== rutActual) await tx.alertEmailLog.updateMany({ where: { studentRut: rutActual }, data: { studentRut: rutNuevo } });
 
       // Sincroniza las materias: las que ya no vienen se borran, las que traen id se actualizan, las demás se crean.
-      const existentes = new Set((await tx.materia.findMany({ where: { studentId: id }, select: { id: true } })).map((m) => m.id));
+      const existentes = new Set((await tx.materia.findMany({ where: { studentRut: rutNuevo }, select: { id: true } })).map((m) => m.id));
       const conservar = new Set(parsed.materias.filter((m) => m.id && existentes.has(m.id)).map((m) => m.id as string));
-      await tx.materia.deleteMany({ where: { studentId: id, id: { notIn: [...conservar] } } });
+      await tx.materia.deleteMany({ where: { studentRut: rutNuevo, id: { notIn: [...conservar] } } });
       for (const { id: mid, ...m } of parsed.materias) {
         if (mid && conservar.has(mid)) await tx.materia.update({ where: { id: mid }, data: m });
-        else await tx.materia.create({ data: { ...m, studentId: id } });
+        else await tx.materia.create({ data: { ...m, studentRut: rutNuevo } });
       }
     });
   } catch (e) {
-    if (dupMatricula(e)) return { ok: false, message: "Esa matrícula o una de las materias ya existe para este estudiante." };
+    const dup = duplicado(e);
+    if (dup === "rut") return { ok: false, message: `Ya existe otro estudiante con el RUT ${formatRut(rutNuevo)}.` };
+    if (dup === "matricula") return { ok: false, message: `Ya existe otro estudiante con la matrícula ${d.matricula}.` };
+    if (dup) return { ok: false, message: "Una de las materias ya existe para este estudiante." };
     throw e;
   }
-  revalidar(id);
-  return { ok: true };
+
+  // Bitácora: solo lo que cambió.
+  const cambios: string[] = [];
+  const cmp = (campo: string, antes: string | null, despues: string | null) => {
+    if ((antes ?? "") !== (despues ?? "")) cambios.push(`${campo}: ${antes || "—"} → ${despues || "—"}`);
+  };
+  cmp("RUT", rutNuevo !== rutActual ? formatRut(rutActual) : null, rutNuevo !== rutActual ? formatRut(rutNuevo) : null);
+  cmp("Nombre", actual.nombre, d.nombre);
+  cmp("Matrícula", actual.matricula, d.matricula);
+  cmp("Carrera", actual.carrera, d.carrera);
+  cmp("Correo", actual.email, d.email);
+  cmp("Teléfono", actual.telefono, d.telefono);
+  cmp("Riesgo manual", actual.riesgoManual, d.riesgoManual);
+  if (actual.abandono !== d.abandono) cambios.push(d.abandono ? "Abandono: se registró el abandono del estudiante" : "Abandono: se quitó el abandono");
+  const materiasNuevas = parsed.materias.map(({ id: _id, ...m }) => m);
+  if (firmaMaterias(actual.materias) !== firmaMaterias(materiasNuevas)) {
+    cambios.push(`Materias modificadas (${actual.materias.length} → ${materiasNuevas.length}): ${materiasNuevas.map((m) => m.nombre).join(", ") || "ninguna"}`);
+  }
+  if (cambios.length) {
+    await registrarBitacora({
+      tipo: "estudiante", accion: "actualizó",
+      titulo: `Datos del estudiante modificados: ${d.nombre} (${formatRut(rutNuevo)})`,
+      detalle: cambios.join("\n"),
+      actor: scope, studentRut: rutNuevo, studentNombre: d.nombre,
+    });
+  }
+  revalidar(rutActual);
+  revalidar(rutNuevo);
+  return { ok: true, rut: rutNuevo };
 }
 
-export async function deleteStudent(id: string): Promise<StudentActionResult> {
+export async function deleteStudent(rut: string): Promise<StudentActionResult> {
   const scope = await requireScope();
-  await assertStudentAccess(scope, id);
-  await prisma.student.delete({ where: { id } });
+  await assertStudentAccess(scope, rut);
+  const actual = await prisma.student.findUnique({
+    where: { rut },
+    select: { nombre: true, carrera: true, _count: { select: { atenciones: true, materias: true } } },
+  });
+  await prisma.student.delete({ where: { rut } });
+  await registrarBitacora({
+    tipo: "estudiante", accion: "eliminó",
+    titulo: `Estudiante eliminado: ${actual?.nombre ?? "—"} (${formatRut(rut)})`,
+    detalle: actual ? `Carrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es) y ${actual._count.materias} materia(s).` : null,
+    actor: scope, studentRut: rut, studentNombre: actual?.nombre ?? null,
+  });
   revalidar();
   return { ok: true };
 }

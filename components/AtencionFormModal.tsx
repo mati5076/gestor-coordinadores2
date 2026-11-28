@@ -3,13 +3,14 @@ import { useState } from "react";
 import { createAtencion, updateAtencion, deleteAtencion } from "@/app/atenciones/actions";
 import { useRouter } from "next/navigation";
 import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
+import { formatRut, rutMatchesQuery } from "@/lib/rut";
 import AtencionTimer, { TimerStatus, clearAtencionTimer } from "./AtencionTimer";
 
-type StudentOpt = { id: string; nombre: string; matricula: string; carrera: string };
+type StudentOpt = { rut: string; nombre: string; matricula: string; carrera: string };
 
 export default function AtencionFormModal({
-  students, coordinadores, sessionNombre, isAdmin, existing, presetStudentId, trigger,
-}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentId?: string; trigger?: React.ReactNode }) {
+  students, coordinadores, sessionNombre, isAdmin, existing, presetStudentRut, trigger,
+}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentRut?: string; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const isEdit = !!existing;
@@ -22,9 +23,14 @@ export default function AtencionFormModal({
   const [error, setError] = useState("");
 
   // El responsable es una lista desplegable con los coordinadores que atienden la carrera del estudiante elegido.
-  const [studentId, setStudentId] = useState(existing?.studentId ?? presetStudentId ?? "");
+  const [studentRut, setStudentRut] = useState(existing?.studentRut ?? presetStudentRut ?? "");
   const [resp, setResp] = useState(existing?.responsable ?? "");
-  const carrera = students.find((s) => s.id === studentId)?.carrera;
+  const carrera = students.find((s) => s.rut === studentRut)?.carrera;
+  // Buscador del selector de estudiante: por RUT (con o sin puntos y guion), nombre o matrícula.
+  const [filtro, setFiltro] = useState("");
+  const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = sinTildes(filtro.trim());
+  const visibles = !q ? students : students.filter((s) => s.rut === studentRut || rutMatchesQuery(s.rut, q) || sinTildes(`${s.nombre} ${s.matricula}`).includes(q));
   const eligibles = coordinadoresDeCarrera(coordinadores, carrera);
   // Una atención antigua puede tener un responsable escrito a mano que ya no está en la lista: se conserva como opción.
   const opciones = existing?.responsable && !eligibles.includes(existing.responsable) ? [existing.responsable, ...eligibles] : eligibles;
@@ -35,7 +41,7 @@ export default function AtencionFormModal({
   // al editar se conserva el responsable que la atención ya tenía. Solo el administrador puede elegir.
   const responsableFijo = existing?.responsable ?? sessionNombre;
 
-  function abrir() { setError(""); setOpen(true); }
+  function abrir() { setError(""); setFiltro(""); setOpen(true); }
 
   async function handleSubmit(formData: FormData) {
     setError("");
@@ -71,9 +77,12 @@ export default function AtencionFormModal({
               <form action={handleSubmit}>
                 <div className="field">
                   <label>Estudiante *</label>
-                  <select required name="studentId" value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                    {!existing && !presetStudentId && <option value="">Selecciona un estudiante</option>}
-                    {students.map((s) => <option key={s.id} value={s.id}>{s.nombre} — {s.matricula}</option>)}
+                  {!existing && !presetStudentRut && students.length > 1 && (
+                    <input type="search" placeholder="Buscar por RUT, nombre o matrícula…" value={filtro} onChange={(e) => setFiltro(e.target.value)} style={{ marginBottom: 6 }} aria-label="Buscar estudiante" />
+                  )}
+                  <select required name="studentRut" value={studentRut} onChange={(e) => setStudentRut(e.target.value)}>
+                    {!existing && !presetStudentRut && <option value="">{q && visibles.length === 0 ? "Sin resultados" : "Selecciona un estudiante"}</option>}
+                    {visibles.map((s) => <option key={s.rut} value={s.rut}>{s.nombre} — {formatRut(s.rut)}</option>)}
                   </select>
                 </div>
                 <div className="field-row">
@@ -81,8 +90,8 @@ export default function AtencionFormModal({
                   <div className="field">
                     <label>Responsable *</label>
                     {isAdmin ? (
-                      <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentId}>
-                        <option value="">{!studentId ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
+                      <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentRut}>
+                        <option value="">{!studentRut ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
                         {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
                       </select>
                     ) : (

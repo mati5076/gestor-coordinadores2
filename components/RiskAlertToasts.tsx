@@ -21,9 +21,9 @@ const AUTO_DISMISS_MS = 10_000;
 
 function Toast({ student, onDismiss }: { student: RiskyStudent; onDismiss: (id: string) => void }) {
   useEffect(() => {
-    const t = setTimeout(() => onDismiss(student.id), AUTO_DISMISS_MS);
+    const t = setTimeout(() => onDismiss(student.rut), AUTO_DISMISS_MS);
     return () => clearTimeout(t);
-  }, [student.id, onDismiss]);
+  }, [student.rut, onDismiss]);
 
   return (
     <div className="risk-toast" role="alert">
@@ -34,7 +34,7 @@ function Toast({ student, onDismiss }: { student: RiskyStudent; onDismiss: (id: 
           Alumno con riesgo, favor de poder hacer seguimiento al alumno (<b>{student.nombre}</b>).
         </p>
       </div>
-      <button type="button" className="risk-toast-close" aria-label="Cerrar alerta" onClick={() => onDismiss(student.id)}>
+      <button type="button" className="risk-toast-close" aria-label="Cerrar alerta" onClick={() => onDismiss(student.rut)}>
         ×
       </button>
     </div>
@@ -66,13 +66,13 @@ export default function RiskAlertToasts({ students }: { students: RiskyStudent[]
   }, []);
 
   if (dismissed === null || students.length === 0) return null;
-  const visible = students.filter((s) => !dismissed.includes(s.id));
+  const visible = students.filter((s) => !dismissed.includes(s.rut));
   if (visible.length === 0) return null;
 
   return (
     <div className="risk-toast-stack">
       {visible.map((s) => (
-        <Toast key={s.id} student={s} onDismiss={handleDismiss} />
+        <Toast key={s.rut} student={s} onDismiss={handleDismiss} />
       ))}
     </div>
   );

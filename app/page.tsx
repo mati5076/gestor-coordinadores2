@@ -60,7 +60,7 @@ export default async function DashboardPage() {
               <div className="empty-state">✅ Sin alertas activas.</div>
             ) : (
               alerts.slice(0, 6).map((a, i) => {
-                const s = students.find((st) => st.id === a.studentId);
+                const s = students.find((st) => st.rut === a.studentRut);
                 return (
                   <div className="alert-item" key={i}>
                     <span className="alert-dot" style={{ background: `var(--${a.risk})` }} />
@@ -85,7 +85,7 @@ export default async function DashboardPage() {
               <div className="empty-state">Sin datos aún.</div>
             ) : (
               k.topEstudiantes.map((t) => (
-                <div key={t.studentId} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+                <div key={t.studentRut} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
                   <span style={{ flex: 1, fontSize: 13, fontWeight: 500 }}>{t.nombre}</span>
                   <span className="muted" style={{ fontSize: 12.5 }}>{t.count}</span>
                 </div>

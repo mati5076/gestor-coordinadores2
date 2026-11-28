@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { createStudent, updateStudent, deleteStudent } from "@/app/estudiantes/actions";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { MODALIDADES, ASISTENCIA_CRITICA } from "@/lib/logic";
+import { formatRut } from "@/lib/rut";
 
 export type MateriaFormData = {
   id?: string;
@@ -15,7 +16,7 @@ export type MateriaFormData = {
 };
 
 type Student = {
-  id: string; nombre: string; matricula: string; carrera: string; email?: string | null; telefono?: string | null;
+  rut: string; nombre: string; matricula: string; carrera: string; email?: string | null; telefono?: string | null;
   riesgoManual: string | null; abandono: boolean; materias: MateriaFormData[];
 };
 
@@ -38,6 +39,7 @@ const desde = (m: MateriaFormData): MateriaForm => ({
 export default function StudentFormModal({ existing, carreras, trigger }: { existing?: Student; carreras: string[]; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const isEdit = !!existing;
   const [materias, setMaterias] = useState<MateriaForm[]>(() => (existing ? existing.materias.map(desde) : [vacia()]));
   const [error, setError] = useState("");
@@ -63,10 +65,12 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
     try {
       const payload = materias.map(({ key: _k, ...m }) => m);
       formData.set("materias", JSON.stringify(payload));
-      const r = isEdit ? await updateStudent(existing!.id, formData) : await createStudent(formData);
+      const r = isEdit ? await updateStudent(existing!.rut, formData) : await createStudent(formData);
       if (!r.ok) { setError(r.message ?? "No se pudo guardar."); return; }
       setOpen(false);
-      router.refresh();
+      // Si se corrigió el RUT estando en la ficha, la dirección de la ficha cambia: se abre la nueva.
+      if (isEdit && r.rut && r.rut !== existing!.rut && pathname === `/estudiantes/${existing!.rut}`) router.replace(`/estudiantes/${r.rut}`);
+      else router.refresh();
     } catch {
       setError("No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
     } finally {
@@ -76,7 +80,7 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
 
   async function handleDelete() {
     if (!existing || !confirm("¿Eliminar este estudiante y todo su historial?")) return;
-    const r = await deleteStudent(existing.id);
+    const r = await deleteStudent(existing.rut);
     if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
     setOpen(false);
     router.push("/estudiantes");
@@ -97,8 +101,12 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
               <form action={handleSubmit}>
                 <div className="field-row">
                   <div className="field"><label>Nombre completo *</label><input required name="nombre" defaultValue={existing?.nombre} /></div>
-                  <div className="field"><label>Matrícula / ID *</label><input required name="matricula" defaultValue={existing?.matricula} /></div>
+                  <div className="field">
+                    <label>RUT *</label>
+                    <input required name="rut" placeholder="12.345.678-5" autoComplete="off" defaultValue={existing ? formatRut(existing.rut) : ""} />
+                  </div>
                 </div>
+                <div className="field"><label>Matrícula / ID *</label><input required name="matricula" defaultValue={existing?.matricula} /></div>
                 <div className="field">
                   <label>Carrera *</label>
                   <select required name="carrera" defaultValue={existing?.carrera ?? ""}>

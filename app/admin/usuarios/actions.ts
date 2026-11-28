@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
 import { isAllowedEmail, isAdminEmail } from "@/lib/auth";
 import { issueResetToken, resetLink, sendResetEmail } from "@/lib/password-reset";
+import { registrarBitacora } from "@/lib/bitacora";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
@@ -22,7 +23,8 @@ async function invite(user: { id: string; email: string; nombre: string }): Prom
 
 export async function createCoordinatorAction(_prev: CrearState, formData: FormData): Promise<CrearState> {
   // La autorización se revalida aquí, en el servidor, no solo en el middleware.
-  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
 
   const nombre = String(formData.get("nombre") || "").trim();
   const email = String(formData.get("email") || "").trim().toLowerCase();
@@ -37,6 +39,11 @@ export async function createCoordinatorAction(_prev: CrearState, formData: FormD
     data: { nombre, email, password: await bcrypt.hash(randomBytes(24).toString("hex"), 10) },
   });
   const r = await invite(user);
+  await registrarBitacora({
+    tipo: "cuenta", accion: "creó", titulo: `Cuenta de coordinador creada: ${nombre} (${email})`,
+    detalle: r.sent ? "Se envió el enlace para que defina su contraseña." : "No se pudo enviar el correo de invitación; el enlace se entregó al administrador.",
+    actor: admin,
+  });
   revalidatePath("/admin/usuarios");
 
   if (r.sent) return { ok: true, message: `Cuenta creada. Enviamos a ${email} un enlace para que cree su contraseña (válido ${INVITE_TTL_HOURS} h).` };
@@ -72,6 +79,11 @@ export async function setUserEnabledAction(userId: string, habilitado: boolean):
     // Al deshabilitar también se invalida cualquier enlace de contraseña pendiente.
     data: habilitado ? { habilitado: true } : { habilitado: false, resetTokenHash: null, resetTokenExp: null },
   });
+  await registrarBitacora({
+    tipo: "cuenta", accion: habilitado ? "habilitó" : "deshabilitó",
+    titulo: `Cuenta ${habilitado ? "habilitada" : "deshabilitada"}: ${user.nombre} (${user.email})`,
+    actor: admin,
+  });
   revalidatePath("/admin/usuarios");
   return {
     ok: true,
@@ -95,7 +107,8 @@ const revalidarCarreras = () => {
 
 /** Agrega una carrera al catálogo (aparece en la lista desplegable de estudiantes y se puede asignar a coordinadores). */
 export async function createCarreraAction(_prev: CrearState, formData: FormData): Promise<CrearState> {
-  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
   const nombre = String(formData.get("nombre") || "").replace(/\s+/g, " ").trim();
   if (!nombre) return { ok: false, message: "Escribe el nombre de la carrera." };
   if (nombre.length > 120) return { ok: false, message: "El nombre es demasiado largo (máx. 120 caracteres)." };
@@ -104,25 +117,29 @@ export async function createCarreraAction(_prev: CrearState, formData: FormData)
   if (existe) return { ok: false, message: `La carrera "${nombre}" ya existe.` };
 
   await prisma.carrera.create({ data: { nombre } });
+  await registrarBitacora({ tipo: "carrera", accion: "creó", titulo: `Carrera agregada al catálogo: ${nombre}`, actor: admin });
   revalidarCarreras();
   return { ok: true, message: `Carrera "${nombre}" agregada.` };
 }
 
 /** Elimina una carrera del catálogo. No se puede si hay estudiantes en ella (se perderían de la vista de los coordinadores). */
 export async function deleteCarreraAction(carreraId: string): Promise<CrearState> {
-  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
   const carrera = await prisma.carrera.findUnique({ where: { id: carreraId } });
   if (!carrera) return { ok: false, message: "Carrera no encontrada." };
   const n = await prisma.student.count({ where: { carrera: carrera.nombre } });
   if (n > 0) return { ok: false, message: `No se puede eliminar "${carrera.nombre}": tiene ${n} estudiante${n === 1 ? "" : "s"}. Cámbialos de carrera primero.` };
   await prisma.carrera.delete({ where: { id: carreraId } });
+  await registrarBitacora({ tipo: "carrera", accion: "eliminó", titulo: `Carrera eliminada del catálogo: ${carrera.nombre}`, actor: admin });
   revalidarCarreras();
   return { ok: true, message: `Carrera "${carrera.nombre}" eliminada.` };
 }
 
 /** Define qué carreras puede atender un coordinador (reemplaza su lista completa). */
 export async function setCoordinatorCarrerasAction(userId: string, carreraIds: string[]): Promise<CrearState> {
-  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "Usuario no encontrado." };
   if (isAdminEmail(user.email)) return { ok: false, message: "La cuenta administradora ya ve todas las carreras." };
@@ -130,6 +147,12 @@ export async function setCoordinatorCarrerasAction(userId: string, carreraIds: s
   // Solo se aceptan ids que existan en el catálogo.
   const validas = await prisma.carrera.findMany({ where: { id: { in: carreraIds } }, select: { id: true, nombre: true }, orderBy: { nombre: "asc" } });
   await prisma.user.update({ where: { id: userId }, data: { carreras: { set: validas.map((c) => ({ id: c.id })) } } });
+  await registrarBitacora({
+    tipo: "carrera", accion: "asignó",
+    titulo: `Carreras de ${user.nombre} actualizadas`,
+    detalle: validas.length ? `Ahora atiende: ${validas.map((c) => c.nombre).join(", ")}.` : "Quedó sin carreras asignadas.",
+    actor: admin,
+  });
   revalidarCarreras();
   return {
     ok: true,

@@ -8,16 +8,21 @@ import Link from "next/link";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { requireScope, carrerasDisponibles } from "@/lib/scope";
 import { coordinadoresDeAtencion } from "@/lib/coordinadores";
+import { formatRut, normalizeRut } from "@/lib/rut";
 
 export const dynamic = "force-dynamic";
 
-export default async function StudentDetailPage({ params }: { params: { id: string } }) {
+export default async function StudentDetailPage({ params }: { params: { rut: string } }) {
   const scope = await requireScope();
+  // El RUT viaja en la dirección (/estudiantes/12345678-5); se normaliza por si llega con puntos o en minúscula.
+  let rutParam = params.rut;
+  try { rutParam = decodeURIComponent(rutParam); } catch { /* dirección mal formada: se busca tal cual y dará 404 */ }
+  const rut = normalizeRut(rutParam) ?? rutParam;
   // Si el estudiante es de una carrera que este coordinador no atiende, se trata como inexistente.
-  const studentRaw = await prisma.student.findFirst({ where: { id: params.id, ...scope.studentWhere }, include: withMaterias });
+  const studentRaw = await prisma.student.findFirst({ where: { rut, ...scope.studentWhere }, include: withMaterias });
   if (!studentRaw) notFound();
   const [atencionesRaw, carreras, coordinadores] = await Promise.all([
-    prisma.atencion.findMany({ where: { studentId: studentRaw.id }, orderBy: { fecha: "desc" } }),
+    prisma.atencion.findMany({ where: { studentRut: studentRaw.rut }, orderBy: { fecha: "desc" } }),
     carrerasDisponibles(scope),
     coordinadoresDeAtencion(scope),
   ]);
@@ -25,10 +30,10 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
   const student = toStudentDTO(studentRaw);
   const historial = atencionesRaw.map(toAtencionDTO);
   const risk = computeRisk(student, historial);
-  const studentOpt = { id: student.id, nombre: student.nombre, matricula: student.matricula, carrera: student.carrera };
+  const studentOpt = { rut: student.rut, nombre: student.nombre, matricula: student.matricula, carrera: student.carrera };
 
   const datos: [string, string][] = [
-    ["Matrícula", student.matricula], ["Carrera", student.carrera],
+    ["RUT", formatRut(student.rut)], ["Matrícula", student.matricula], ["Carrera", student.carrera],
     ["Email", student.email || "—"], ["Teléfono", student.telefono || "—"],
     ["Materias", String(student.materias.length)], ["Abandono", student.abandono ? "Sí" : "No"],
   ];
@@ -37,7 +42,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
     <>
       <Topbar
         title="Ficha del estudiante"
-        subtitle={`${student.matricula} · ${student.carrera}`}
+        subtitle={`RUT ${formatRut(student.rut)} · ${student.matricula} · ${student.carrera}`}
         action={<Link href="/estudiantes" className="btn">← Volver a estudiantes</Link>}
       />
       <div className="content" style={{ maxWidth: 780 }}>
@@ -104,7 +109,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <h3 className="section-title" style={{ margin: 0 }}>Historial de atenciones</h3>
-          <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} presetStudentId={student.id} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
+          <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} presetStudentRut={student.rut} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
         </div>
 
         {historial.length === 0 ? (

@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { useFormState, useFormStatus } from "react-dom";
+import { fmtDate } from "@/components/ui";
 import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCoordinatorCarrerasAction, type CrearState } from "@/app/admin/usuarios/actions";
 
 export type UserRow = { id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[] };
@@ -205,7 +206,7 @@ export default function AdminUsers({ users, carreras }: { users: UserRow[]; carr
                       {u.habilitado ? "Habilitado" : "Deshabilitado"}
                     </span>
                   </td>
-                  <td className="muted">{u.createdAt}</td>
+                  <td className="muted">{fmtDate(u.createdAt)}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {!u.isAdmin && (
                       <>

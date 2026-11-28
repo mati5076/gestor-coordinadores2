@@ -104,7 +104,7 @@ atienden la carrera del estudiante elegido (`lib/coordinadores.ts`); el servidor
 **Varias materias por estudiante.** Cada estudiante puede tener 6 o más materias (tabla `Materia`), creadas o editadas
 con "+ Agregar materia" en el formulario del estudiante. Cada materia lleva su propio tipo, asistencia (y mínimo),
 rendimiento y evaluaciones no rendidas. El **riesgo** del estudiante es el de su peor materia y los motivos indican
-de qué materia vienen (`lib/logic.ts`). CSV/Excel: una fila por materia (misma matrícula = mismo estudiante).
+de qué materia vienen (`lib/logic.ts`). CSV/Excel: una fila por materia (mismo RUT = mismo estudiante).
 
 **Migración (una vez):** `npx prisma db push` y luego ejecutar `prisma/migrate-materias.sql` en el SQL Editor de
 Supabase: pasa la materia/asistencia/rendimiento actuales de cada estudiante a una materia, llena el catálogo de
@@ -159,15 +159,21 @@ app/
   page.tsx                 → Panel general (dashboard + KPIs + gráficos)
   estudiantes/
     page.tsx                → Lista de estudiantes
-    [id]/page.tsx            → Ficha con historial (timeline)
+    [rut]/page.tsx           → Ficha con historial (timeline); la dirección lleva el RUT (/estudiantes/12345678-5)
     actions.ts               → Server actions: crear/editar/eliminar
   atenciones/
     page.tsx                 → Lista de atenciones
     actions.ts                → Server actions: crear/editar/eliminar
   alertas/
     page.tsx                  → Alertas automáticas priorizadas
+  admin/
+    usuarios/                  → Cuentas, carreras y asignaciones (solo administrador)
+    bitacora/                  → Bitácora cronológica de actividades (solo administrador)
 lib/
   logic.ts                    → Riesgo, alertas y los 8 KPIs (el "cerebro")
+  rut.ts                       → Normalizar, validar (módulo 11), formatear y buscar RUT
+  bitacora.ts                   → registrarBitacora(): deja constancia de lo relevante
+  dates.ts                       → Fechas en día/mes/año
   prisma.ts                    → Cliente de base de datos
 components/
   ui.tsx                        → RiskChip, EstadoBadge, Topbar, helpers
@@ -233,3 +239,53 @@ la misma contraseña. La cuenta administradora no se puede deshabilitar.
 
 **Base de datos ya en uso:** ejecuta `npx prisma db push` (solo agrega columnas nuevas: `Student.modalidad`,
 `Student.asistenciaMinima` y `User.habilitado`, esta última con valor `true` para las cuentas existentes).
+
+
+## RUT: clave primaria del estudiante
+
+El **RUT** identifica a cada estudiante y es la **clave primaria** de `Student` (`rut`, único). `Materia`, `Atencion`
+y `Derivacion` lo referencian como **clave foránea** (`studentRut → Student.rut`, con `ON DELETE CASCADE` y
+`ON UPDATE CASCADE`: si se corrige un RUT, el cambio se propaga solo al historial).
+
+- Se guarda **normalizado**: sin puntos, con guion y dígito verificador en mayúscula (`12345678-5`, `7654321-K`); se muestra
+  como `12.345.678-5`. Al crear o cambiar un RUT se valida el dígito verificador (módulo 11) y no puede repetirse.
+  Reglas en `lib/rut.ts`.
+- La **matrícula** sigue existiendo (única, obligatoria en el formulario) pero ya no es la identidad del estudiante.
+- La ficha vive en `/estudiantes/<rut>` y muestra el RUT. Si se corrige el RUT estando en la ficha, la página abre la dirección nueva.
+- **Búsqueda por RUT** en Estudiantes, Atenciones (`components/AtencionesView.tsx`), Alertas, en el selector de estudiante del
+  formulario de atención y en la Bitácora. Se puede escribir con o sin puntos y guion, completo o parcial.
+- **Importación CSV:** la columna obligatoria ahora es `rut` (junto con `nombre` y `carrera`); `matricula` es opcional (si falta,
+  un estudiante nuevo usa su RUT como matrícula y uno existente conserva la suya). Las exportaciones incluyen la columna `rut`.
+
+**Migración de la base ya en uso (una sola vez, con respaldo):**
+
+1. Ejecuta `prisma/migrate-rut.sql` en el SQL Editor de Supabase (convierte `id` en `rut` y los `studentId` en `studentRut`
+   conservando todas las relaciones). Los estudiantes cuya matrícula es un RUT válido lo heredan; el resto queda con un
+   RUT provisorio `SIN-RUT-n` que se corrige desde la ficha (Editar datos → RUT). Los comandos para listarlos están en el propio script.
+2. `npx prisma db push` (solo crea la tabla nueva `Bitacora`).
+
+Base nueva o de pruebas: `npx prisma db push` y `npm run db:seed` (el seed ya trae RUT válidos).
+
+## Bitácora (administrador)
+
+`/admin/bitacora` (solo `admin@inacapmail.cl`) muestra, en orden cronológico y agrupado por día, lo que ocurre en la página:
+quién lo hizo, cuándo (hora de Chile) y qué cambió. Se registra automáticamente:
+
+| Tipo | Eventos |
+|---|---|
+| Atenciones | atención nueva (con tema, responsable, observaciones, acuerdos), cambios (estado, responsable, tema, fechas, observaciones…), cierre y eliminación |
+| Estudiantes | estudiante nuevo, cambios de datos (RUT, carrera, riesgo manual, abandono, materias…) y eliminación |
+| Importaciones | resumen de cada importación CSV (creados, actualizados, errores) |
+| Cuentas / Carreras | cuentas creadas, habilitadas o deshabilitadas; carreras agregadas, eliminadas o reasignadas |
+| Observaciones | notas que el administrador agrega a mano (botón **+ Agregar observación**, opcionalmente ligadas a un RUT) |
+
+Se puede filtrar por texto (RUT, estudiante, coordinador…), tipo y rango de fechas, y ordenar de más reciente a más antiguo o al revés.
+La tabla `Bitacora` **no tiene claves foráneas a propósito**: guarda el RUT y el nombre como texto para que el registro
+sobreviva aunque el estudiante o la atención se eliminen. Registrar en la bitácora nunca interrumpe la acción del usuario
+(`registrarBitacora` captura sus propios errores).
+
+## Fechas
+
+Toda fecha que muestra la página va en **día/mes/año** (`28/11/2026`): lista de atenciones, fichas, bitácora (con hora), cuentas y
+Excel. Las funciones están en `lib/dates.ts` (`fmtDate`, `fmtDateTime`). Los campos `<input type="date">` de los formularios
+los dibuja el navegador según su idioma (en un navegador en español de Chile aparecen como dd/mm/aaaa); internamente siempre se envían como AAAA-MM-DD.

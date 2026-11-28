@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { importStudentsCSV, ImportResult } from "@/app/estudiantes/import-actions";
 
 const PLANTILLA =
-  "nombre,matricula,carrera,materia,modalidad,asistenciaMinima,email,telefono,asistencia,rendimiento,evaluacionesPerdidas,riesgo,abandono\n" +
-  "Ana Pérez Soto,2024-0001,Ingeniería Comercial,Cálculo II,semipresencial,70,ana.perez@alumnos.cl,+56912345678,92,medio,0,,no\n" +
-  "Ana Pérez Soto,2024-0001,Ingeniería Comercial,Contabilidad,electiva,50,ana.perez@alumnos.cl,+56912345678,81,alto,1,,no\n";
+  "nombre,rut,matricula,carrera,materia,modalidad,asistenciaMinima,email,telefono,asistencia,rendimiento,evaluacionesPerdidas,riesgo,abandono\n" +
+  "Ana Pérez Soto,12.345.678-5,2024-0001,Ingeniería Comercial,Cálculo II,semipresencial,70,ana.perez@alumnos.cl,+56912345678,92,medio,0,,no\n" +
+  "Ana Pérez Soto,12.345.678-5,2024-0001,Ingeniería Comercial,Contabilidad,electiva,50,ana.perez@alumnos.cl,+56912345678,81,alto,1,,no\n";
 
 const UploadIcon = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -63,10 +63,10 @@ export default function StudentCSVImport() {
             </div>
             <div className="modal-body">
               <div className="help-box">
-                Sube el archivo con los estudiantes que ya tienes. Columnas obligatorias: <b>nombre, matricula, carrera</b>.
-                Cada fila es una <b>materia</b>: si un estudiante cursa varias, repite sus datos en una fila por materia (misma matrícula) y se juntan en su ficha.
-                Opcionales: materia (también acepta "seccion"), modalidad (electiva = 50 %, practica = 60 %, semipresencial = 70 %, online = sin asistencia, otra + asistenciaMinima), email, telefono, asistencia (porcentaje 0–100), rendimiento (alto/medio/bajo), evaluacionesPerdidas,
-                riesgo (verde/amarillo/rojo) y abandono (si/no). Si la matrícula ya existe, el estudiante se
+                Sube el archivo con los estudiantes que ya tienes. Columnas obligatorias: <b>nombre, rut, carrera</b> (el RUT identifica al estudiante y se valida su dígito verificador; se acepta con o sin puntos y guion).
+                Cada fila es una <b>materia</b>: si un estudiante cursa varias, repite sus datos en una fila por materia (mismo RUT) y se juntan en su ficha.
+                Opcionales: matricula (si falta, un estudiante nuevo usa su RUT como matrícula), materia (también acepta "seccion"), modalidad (electiva = 50 %, practica = 60 %, semipresencial = 70 %, online = sin asistencia, otra + asistenciaMinima), email, telefono, asistencia (porcentaje 0–100), rendimiento (alto/medio/bajo), evaluacionesPerdidas,
+                riesgo (verde/amarillo/rojo) y abandono (si/no). Si el RUT ya existe, el estudiante se
                 <b> actualiza</b> y sus materias del archivo se actualizan o agregan (las que no aparecen no se borran); si no, se <b>crea</b>.
                 La carrera debe estar en el catálogo (el administrador puede agregarla; si importa él, se crea sola) y, si eres coordinador, ser una de las tuyas. Acepta separador coma o punto y coma (Excel).
               </div>

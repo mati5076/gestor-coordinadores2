@@ -50,8 +50,11 @@ model Carrera {
   coordinadores User[]
 }
 
+// El RUT (normalizado: sin puntos, con guion y DV en mayúscula, ej. "12345678-5") es la clave primaria.
+// Materia, Atencion y Derivacion lo referencian como clave foránea (studentRut); si el RUT se corrige,
+// el cambio se propaga solo (onUpdate: Cascade). Ver lib/rut.ts.
 model Student {
-  id                   String   @id @default(cuid())
+  rut                  String   @id
   nombre               String
   matricula            String   @unique
   carrera              String
@@ -81,8 +84,8 @@ model Student {
 // Materia que cursa un estudiante.
 model Materia {
   id                   String   @id @default(cuid())
-  studentId            String
-  student              Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentRut           String
+  student              Student  @relation(fields: [studentRut], references: [rut], onDelete: Cascade, onUpdate: Cascade)
   nombre               String   // ej. "Cálculo II" o "Cálculo II – Sección A"
   // Tipo de materia: define con cuánta asistencia se aprueba (ver MODALIDADES en lib/logic.ts).
   // electiva (50 %) | practica (60 %) | semipresencial (70 %) | online (sin asistencia) | otra (mínimo a mano) | null (sin definir)
@@ -93,14 +96,14 @@ model Materia {
   evaluacionesPerdidas Int      @default(0)
   createdAt            DateTime @default(now())
 
-  @@unique([studentId, nombre])
-  @@index([studentId])
+  @@unique([studentRut, nombre])
+  @@index([studentRut])
 }
 
 model Atencion {
   id                          String    @id @default(cuid())
-  studentId                   String
-  student                     Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentRut                  String
+  student                     Student   @relation(fields: [studentRut], references: [rut], onDelete: Cascade, onUpdate: Cascade)
   fecha                       DateTime
   responsable                 String
   tipo                        String    // Académica | Financiera | Personal | Psicosocial | Otra
@@ -117,12 +120,14 @@ model Atencion {
   updatedAt                   DateTime  @updatedAt
 
   derivaciones Derivacion[]
+
+  @@index([studentRut])
 }
 
 model Derivacion {
   id                    String    @id @default(cuid())
-  studentId             String
-  student               Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentRut            String
+  student               Student   @relation(fields: [studentRut], references: [rut], onDelete: Cascade, onUpdate: Cascade)
   atencionId            String?
   atencion              Atencion? @relation(fields: [atencionId], references: [id])
   area                  String    // Apoyo académico | Área psicosocial | Financiamiento / Aranceles | Otra
@@ -147,7 +152,30 @@ model AlertSettings {
 // aviso en cada recarga. Se borra la fila cuando el estudiante deja de estar
 // en riesgo (así, si vuelve a caer en riesgo, se avisa de nuevo).
 model AlertEmailLog {
-  studentId String   @id
+  studentRut String  @id
   nivel     String   // amarillo | rojo
   sentAt    DateTime @default(now())
+}
+
+// Bitácora del administrador: registro cronológico de actividades, observaciones y procesos
+// (atenciones nuevas o modificadas, estudiantes agregados, importaciones, cambios de cuentas y carreras…).
+// No tiene clave foránea a propósito: la bitácora debe conservarse aunque se elimine el estudiante
+// o la atención a la que hace referencia, por eso guarda el RUT y el nombre como texto.
+model Bitacora {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  // atencion | estudiante | importacion | cuenta | carrera | observacion
+  tipo          String
+  // Qué pasó, en una palabra: creó | actualizó | eliminó | cerró | importó | observó …
+  accion        String
+  titulo        String
+  detalle       String?
+  actorNombre   String
+  actorEmail    String
+  studentRut    String?
+  studentNombre String?
+
+  @@index([createdAt])
+  @@index([tipo])
+  @@index([studentRut])
 }

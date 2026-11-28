@@ -4,6 +4,7 @@ import Link from "next/link";
 import { RiskChip, initials, fmtDate } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
 import StudentExport, { StudentRow, AtencionRow } from "@/components/StudentExport";
+import { formatRut, rutMatchesQuery } from "@/lib/rut";
 import { MODALIDADES, RiskLevel, asistenciaEstado, asistenciaMinimaDe, fmtPct } from "@/lib/logic";
 
 type RiesgoFilter = "todos" | RiskLevel;
@@ -80,7 +81,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
     // La asistencia se compara contra el mínimo de cada materia (las online no tienen asistencia)
     if (asistencia !== "todas" && !s.materias.some((m) => asistenciaEstado(m) === asistencia)) return false;
     const q = norm(query.trim());
-    if (q && ![s.nombre, s.matricula, s.carrera, s.email, ...s.materias.map((m) => m.nombre)].some((v) => norm(v).includes(q))) return false;
+    if (q && !rutMatchesQuery(s.rut, q) && ![s.nombre, s.rut, formatRut(s.rut), s.matricula, s.carrera, s.email, ...s.materias.map((m) => m.nombre)].some((v) => norm(v).includes(q))) return false;
     return true;
   };
 
@@ -129,7 +130,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
         <div className="toolbar-right">
           <label className="search-box">
             <SearchIcon />
-            <input type="search" placeholder="Buscar nombre, matrícula, carrera, materia…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
+            <input type="search" placeholder="Buscar nombre, RUT, matrícula, carrera, materia…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
           </label>
           <StudentExport students={list} atenciones={atenciones} />
         </div>
@@ -184,13 +185,13 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
             </thead>
             <tbody>
               {list.map((s) => (
-                <tr key={s.id}>
+                <tr key={s.rut}>
                   <td>
-                    <Link href={`/estudiantes/${s.id}`} className="stu-name-cell">
+                    <Link href={`/estudiantes/${s.rut}`} className="stu-name-cell">
                       <div className="avatar">{initials(s.nombre)}</div>
                       <div>
                         <div style={{ fontWeight: 600 }}>{s.nombre}</div>
-                        <div className="muted" style={{ fontSize: 11.5 }}>{s.matricula}</div>
+                        <div className="muted" style={{ fontSize: 11.5 }}>RUT {formatRut(s.rut)} · Mat. {s.matricula}</div>
                       </div>
                     </Link>
                   </td>
@@ -201,7 +202,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
                   <td className="muted">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <StudentFormModal existing={s} carreras={carrerasEditables} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
-                    <Link href={`/estudiantes/${s.id}`} className="muted">Ver ficha →</Link>
+                    <Link href={`/estudiantes/${s.rut}`} className="muted">Ver ficha →</Link>
                   </td>
                 </tr>
               ))}

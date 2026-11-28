@@ -21,7 +21,7 @@ export const toMateriaDTO = (m: StudentWithMaterias["materias"][number]): Materi
 });
 
 export const toStudentDTO = (s: StudentWithMaterias): StudentDTO => ({
-  id: s.id,
+  rut: s.rut,
   nombre: s.nombre,
   matricula: s.matricula,
   carrera: s.carrera,

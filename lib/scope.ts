@@ -53,8 +53,8 @@ export async function requireScope(): Promise<Scope> {
 export const puedeVerCarrera = (scope: Scope, carrera: string) => scope.carreras === null || scope.carreras.includes(carrera);
 
 /** Lanza si el estudiante no existe o es de una carrera que el usuario no puede atender. */
-export async function assertStudentAccess(scope: Scope, studentId: string) {
-  const n = await prisma.student.count({ where: { id: studentId, ...scope.studentWhere } });
+export async function assertStudentAccess(scope: Scope, studentRut: string) {
+  const n = await prisma.student.count({ where: { rut: studentRut, ...scope.studentWhere } });
   if (n === 0) throw new Error("No tienes acceso a este estudiante.");
 }
 

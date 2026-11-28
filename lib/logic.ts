@@ -22,7 +22,8 @@ export type MateriaDTO = {
 };
 
 export type StudentDTO = {
-  id: string;
+  /** RUT normalizado (ej. "12345678-5"): clave primaria del estudiante. */
+  rut: string;
   nombre: string;
   matricula: string;
   carrera: string;
@@ -35,7 +36,7 @@ export type StudentDTO = {
 
 export type AtencionDTO = {
   id: string;
-  studentId: string;
+  studentRut: string;
   fecha: string; // YYYY-MM-DD
   responsable: string;
   tipo: string;
@@ -150,7 +151,7 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
     }
   }
 
-  const abiertas = atenciones.filter((a) => a.studentId === student.id && a.estado !== "cerrado").length;
+  const abiertas = atenciones.filter((a) => a.studentRut === student.rut && a.estado !== "cerrado").length;
   if (abiertas >= 3) {
     score = Math.max(score, 2);
     reasons.push(`${abiertas} casos abiertos simultáneos.`);
@@ -165,7 +166,7 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
 }
 
 export type Alert = {
-  studentId: string;
+  studentRut: string;
   tipo: string;
   detalle: string;
   risk: RiskLevel;
@@ -185,9 +186,9 @@ export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[],
     for (const m of s.materias) {
       const pre = m.nombre ? `${m.nombre}: ` : "";
       const asisEstado = asistenciaEstado(m);
-      if (asisEstado === "critica" || asisEstado === "baja") alerts.push({ studentId: s.id, tipo: "Asistencia baja", detalle: `${pre}${fmtPct(m.asistencia)} de asistencia (mínimo ${asistenciaMinimaDe(m)}%).`, risk, ic: "📅" });
-      if (m.rendimiento === "bajo") alerts.push({ studentId: s.id, tipo: "Bajo rendimiento académico", detalle: `${pre}rendimiento clasificado como bajo.`, risk, ic: "📉" });
-      if (m.evaluacionesPerdidas >= 1) alerts.push({ studentId: s.id, tipo: "Evaluaciones no rendidas", detalle: `${pre}${m.evaluacionesPerdidas} evaluación(es) no rendida(s).`, risk, ic: "📝" });
+      if (asisEstado === "critica" || asisEstado === "baja") alerts.push({ studentRut: s.rut, tipo: "Asistencia baja", detalle: `${pre}${fmtPct(m.asistencia)} de asistencia (mínimo ${asistenciaMinimaDe(m)}%).`, risk, ic: "📅" });
+      if (m.rendimiento === "bajo") alerts.push({ studentRut: s.rut, tipo: "Bajo rendimiento académico", detalle: `${pre}rendimiento clasificado como bajo.`, risk, ic: "📉" });
+      if (m.evaluacionesPerdidas >= 1) alerts.push({ studentRut: s.rut, tipo: "Evaluaciones no rendidas", detalle: `${pre}${m.evaluacionesPerdidas} evaluación(es) no rendida(s).`, risk, ic: "📝" });
     }
   }
 
@@ -196,10 +197,10 @@ export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[],
     const overdue = !!a.fechaSeguimientoComprometido && a.fechaSeguimientoComprometido < today;
     const stale = daysBetween(a.updatedAt || a.fecha, today) >= diasSinSeguimiento;
     if (overdue || stale) {
-      const s = students.find((st) => st.id === a.studentId);
+      const s = students.find((st) => st.rut === a.studentRut);
       if (!s) continue;
       alerts.push({
-        studentId: a.studentId,
+        studentRut: a.studentRut,
         tipo: overdue ? "Seguimiento comprometido vencido" : `Caso sin seguimiento hace ${daysBetween(a.updatedAt || a.fecha, today)} días`,
         detalle: a.tema,
         risk: computeRisk(s, atenciones).level,
@@ -215,7 +216,7 @@ export type KPIs = {
   totalAtenciones: number;
   totalStudents: number;
   promAtencionesPorEstudiante: number;
-  topEstudiantes: { studentId: string; nombre: string; count: number }[];
+  topEstudiantes: { studentRut: string; nombre: string; count: number }[];
   tiempoPromedioPorTipo: { tipo: string; prom: number; n: number }[];
   tiempoPromedioGeneral: number;
   tiempoResolucion: number | null;
@@ -240,12 +241,12 @@ export function computeKPIs(students: StudentDTO[], atenciones: AtencionDTO[]): 
 
   // 1. Cantidad de atenciones por estudiante
   const porEstudiante: Record<string, number> = {};
-  atenciones.forEach((a) => (porEstudiante[a.studentId] = (porEstudiante[a.studentId] || 0) + 1));
+  atenciones.forEach((a) => (porEstudiante[a.studentRut] = (porEstudiante[a.studentRut] || 0) + 1));
   const promAtencionesPorEstudiante = totalStudents ? totalAtenciones / totalStudents : 0;
   const topEstudiantes = Object.entries(porEstudiante)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([id, count]) => ({ studentId: id, nombre: students.find((s) => s.id === id)?.nombre ?? "—", count }));
+    .map(([id, count]) => ({ studentRut: id, nombre: students.find((s) => s.rut === id)?.nombre ?? "—", count }));
 
   // 2. Tiempo promedio de atención por tipo
   const porTipo: Record<string, { sum: number; n: number }> = {};
@@ -278,8 +279,8 @@ export function computeKPIs(students: StudentDTO[], atenciones: AtencionDTO[]): 
   atenciones.forEach((a) => {
     const tema = (a.tema || "").trim().toLowerCase();
     if (!tema) return;
-    temaPorEstudiante[a.studentId] = temaPorEstudiante[a.studentId] || {};
-    temaPorEstudiante[a.studentId][tema] = (temaPorEstudiante[a.studentId][tema] || 0) + 1;
+    temaPorEstudiante[a.studentRut] = temaPorEstudiante[a.studentRut] || {};
+    temaPorEstudiante[a.studentRut][tema] = (temaPorEstudiante[a.studentRut][tema] || 0) + 1;
   });
   let reincidentes = 0,
     conAtencion = 0;

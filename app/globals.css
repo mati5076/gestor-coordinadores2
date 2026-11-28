@@ -181,7 +181,7 @@ tr:last-child td{border-bottom:none}
 .filter-pill .pcount{min-width:20px;padding:1px 7px;border-radius:20px;background:rgba(0,0,0,.08);font-size:11.5px;text-align:center}
 .filter-pill.active .pcount{background:var(--primary);color:#fff}
 .search-box{position:relative}
-.search-box input{width:250px;max-width:100%;padding:8px 12px 8px 33px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.search-box input{width:300px;max-width:100%;padding:8px 12px 8px 33px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
 .search-box input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(227,6,19,.14)}
 .search-box svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ink-soft)}
 

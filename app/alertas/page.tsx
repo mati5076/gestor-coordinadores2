@@ -26,12 +26,12 @@ export default async function AlertasPage() {
   const rawAlerts = computeAlerts(students, atenciones);
   const groupedMap = new Map<string, AlertGroup>();
   for (const a of rawAlerts) {
-    const s = students.find((st) => st.id === a.studentId);
+    const s = students.find((st) => st.rut === a.studentRut);
     if (!s) continue;
-    if (!groupedMap.has(a.studentId)) {
-      groupedMap.set(a.studentId, { studentId: s.id, nombre: s.nombre, carrera: s.carrera, matricula: s.matricula, risk: a.risk, reasons: [] });
+    if (!groupedMap.has(a.studentRut)) {
+      groupedMap.set(a.studentRut, { studentRut: s.rut, nombre: s.nombre, carrera: s.carrera, matricula: s.matricula, risk: a.risk, reasons: [] });
     }
-    groupedMap.get(a.studentId)!.reasons.push({ ic: a.ic, tipo: a.tipo, detalle: a.detalle });
+    groupedMap.get(a.studentRut)!.reasons.push({ ic: a.ic, tipo: a.tipo, detalle: a.detalle });
   }
   const groups = Array.from(groupedMap.values()).sort((a, b) => {
     const byRisk = RISK_ORDER[a.risk] - RISK_ORDER[b.risk];

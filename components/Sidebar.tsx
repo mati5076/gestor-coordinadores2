@@ -17,7 +17,10 @@ const NAV_ITEMS = [
 ];
 
 // Solo se muestra a la cuenta administradora.
-const ADMIN_ITEMS = [{ href: "/admin/usuarios", ic: "☰", label: "Administración" }];
+const ADMIN_ITEMS = [
+  { href: "/admin/usuarios", ic: "☰", label: "Administración" },
+  { href: "/admin/bitacora", ic: "☷", label: "Bitácora" },
+];
 
 export default function Sidebar({ user, onNavigate }: { user: SessionUser | null; onNavigate?: () => void }) {
   const pathname = usePathname();

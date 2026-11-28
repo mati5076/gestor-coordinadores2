@@ -3,7 +3,7 @@ import { computeRisk } from "@/lib/logic";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import type { Scope } from "@/lib/scope";
 
-export type RiskyStudent = { id: string; nombre: string; nivel: "amarillo" | "rojo"; carrera: string; matricula: string };
+export type RiskyStudent = { rut: string; nombre: string; nivel: "amarillo" | "rojo"; carrera: string; matricula: string };
 
 /**
  * Estudiantes actualmente en riesgo (medio o alto, sin abandono registrado)
@@ -28,7 +28,7 @@ export async function getHighRiskStudents(scope?: Pick<Scope, "studentWhere" | "
     if (s.abandono) continue;
     const level = computeRisk(s, atenciones).level;
     if (level === "verde") continue;
-    out.push({ id: s.id, nombre: s.nombre, nivel: level, carrera: s.carrera, matricula: s.matricula });
+    out.push({ rut: s.rut, nombre: s.nombre, nivel: level, carrera: s.carrera, matricula: s.matricula });
   }
   return out;
 }

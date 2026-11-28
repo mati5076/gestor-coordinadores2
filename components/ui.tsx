@@ -13,10 +13,8 @@ export function EstadoBadge({ estado }: { estado: string }) {
   return <span className={`badge ${estado}`}>{ESTADO_LABEL[estado] ?? estado}</span>;
 }
 
-export function fmtDate(d: string | null | undefined) {
-  if (!d) return "—";
-  return new Date(d + "T00:00:00").toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" });
-}
+// Fechas siempre en día/mes/año (ver lib/dates.ts).
+export { fmtDate, fmtDateTime } from "@/lib/dates";
 
 export function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join("").toUpperCase();

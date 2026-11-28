@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { RISK_LABEL, RiskLevel, MateriaDTO, modalidadLabel } from "@/lib/logic";
 import type { SheetSpec } from "@/lib/xlsx";
+import { formatRut } from "@/lib/rut";
 
 export type StudentRow = {
-  id: string;
+  /** RUT normalizado: clave primaria del estudiante. */
+  rut: string;
   nombre: string;
   matricula: string;
   carrera: string;
@@ -20,7 +22,7 @@ export type StudentRow = {
 };
 
 export type AtencionRow = {
-  studentId: string;
+  studentRut: string;
   fecha: string;
   responsable: string;
   tipo: string;
@@ -39,7 +41,7 @@ const RENDIMIENTO: Record<string, string> = { alto: "Alto", medio: "Medio", bajo
 
 // Mismas columnas que la plantilla de importación: lo exportado se puede volver a importar tal cual.
 // Una fila por materia: un estudiante con 6 materias aparece en 6 filas (mismos datos personales, distinta materia).
-const CSV_HEAD = ["nombre", "matricula", "carrera", "materia", "modalidad", "asistenciaMinima", "email", "telefono", "asistencia", "rendimiento", "evaluacionesPerdidas", "riesgo", "abandono"];
+const CSV_HEAD = ["nombre", "rut", "matricula", "carrera", "materia", "modalidad", "asistenciaMinima", "email", "telefono", "asistencia", "rendimiento", "evaluacionesPerdidas", "riesgo", "abandono"];
 
 /** Una fila por materia; si el estudiante no tiene materias, una fila con los datos de materia vacíos. */
 const porMateria = (s: StudentRow): (MateriaDTO | null)[] => (s.materias.length ? s.materias : [null]);
@@ -103,7 +105,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
     const lines = [CSV_HEAD.join(",")].concat(
       students.flatMap((s) =>
         porMateria(s).map((m) =>
-          [s.nombre, s.matricula, s.carrera, m?.nombre ?? "", m?.modalidad ?? "", m?.asistenciaMinima ?? "", s.email ?? "", s.telefono ?? "",
+          [s.nombre, formatRut(s.rut), s.matricula, s.carrera, m?.nombre ?? "", m?.modalidad ?? "", m?.asistenciaMinima ?? "", s.email ?? "", s.telefono ?? "",
             m ? (m.modalidad === "online" ? "" : m.asistencia) : "", m?.rendimiento ?? "", m?.evaluacionesPerdidas ?? "", s.riesgoManual ?? "", s.abandono ? "si" : "no"].map(cell).join(",")
         )
       )
@@ -117,13 +119,13 @@ export default function StudentExport({ students, atenciones }: { students: Stud
     setBusy(true);
     try {
       const { buildXlsx } = await import("@/lib/xlsx");
-      const byId = new Map(students.map((s) => [s.id, s]));
+      const byRut = new Map(students.map((s) => [s.rut, s]));
 
       const hojas: SheetSpec[] = [
         {
           name: "Estudiantes y materias",
           columns: [
-            { header: "Nombre", width: 30 }, { header: "Matrícula", width: 14 }, { header: "Carrera", width: 30 }, { header: "Materia", width: 28 },
+            { header: "Nombre", width: 30 }, { header: "RUT", width: 14 }, { header: "Matrícula", width: 14 }, { header: "Carrera", width: 30 }, { header: "Materia", width: 28 },
             { header: "Tipo de materia", width: 22 }, { header: "Asistencia mínima (%)", width: 21, type: "pct" },
             { header: "Email", width: 28 }, { header: "Teléfono", width: 16 }, { header: "Asistencia (%)", width: 15, type: "pct" },
             { header: "Rendimiento", width: 13 }, { header: "Evaluaciones no rendidas", width: 24, type: "int" }, { header: "Riesgo", width: 14 },
@@ -132,7 +134,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
           // Una fila por materia (el riesgo, las atenciones y los datos personales se repiten en cada una).
           rows: students.flatMap((s) =>
             porMateria(s).map((m) => [
-              s.nombre, s.matricula, s.carrera, m?.nombre ?? null, m ? modalidadLabel(m.modalidad) : null, m?.asistenciaMinima ?? null, s.email, s.telefono,
+              s.nombre, formatRut(s.rut), s.matricula, s.carrera, m?.nombre ?? null, m ? modalidadLabel(m.modalidad) : null, m?.asistenciaMinima ?? null, s.email, s.telefono,
               m && m.modalidad !== "online" ? m.asistencia : null,
               m ? RENDIMIENTO[m.rendimiento] ?? m.rendimiento : null, m ? m.evaluacionesPerdidas : null, RISK_LABEL[s.riesgo], s.abandono ? "Sí" : "No",
               s.nAtenciones, s.ultimaAtencion,
@@ -143,12 +145,12 @@ export default function StudentExport({ students, atenciones }: { students: Stud
 
       // Segunda tabla: el historial de atenciones de los estudiantes exportados
       const atRows = atenciones
-        .filter((a) => byId.has(a.studentId))
+        .filter((a) => byRut.has(a.studentRut))
         .sort((a, b) => b.fecha.localeCompare(a.fecha))
         .map((a) => {
-          const s = byId.get(a.studentId)!;
+          const s = byRut.get(a.studentRut)!;
           return [
-            s.nombre, s.matricula, a.fecha, a.responsable, a.tipo, a.tema, a.duracionMin, ESTADO[a.estado] ?? a.estado,
+            s.nombre, formatRut(s.rut), s.matricula, a.fecha, a.responsable, a.tipo, a.tema, a.duracionMin, ESTADO[a.estado] ?? a.estado,
             a.resueltoPrimerContacto ? "Sí" : "No", a.fechaSeguimientoComprometido, a.fechaCierre, a.observaciones, a.acuerdos,
           ];
         });
@@ -156,7 +158,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
         hojas.push({
           name: "Atenciones",
           columns: [
-            { header: "Estudiante", width: 30 }, { header: "Matrícula", width: 14 }, { header: "Fecha", width: 13, type: "date" },
+            { header: "Estudiante", width: 30 }, { header: "RUT", width: 14 }, { header: "Matrícula", width: 14 }, { header: "Fecha", width: 13, type: "date" },
             { header: "Responsable", width: 22 }, { header: "Tipo", width: 14 }, { header: "Tema", width: 32 },
             { header: "Duración (min)", width: 15, type: "int" }, { header: "Estado", width: 15 }, { header: "Resuelto en 1er contacto", width: 24 },
             { header: "Seguimiento comprometido", width: 24, type: "date" }, { header: "Fecha de cierre", width: 16, type: "date" },

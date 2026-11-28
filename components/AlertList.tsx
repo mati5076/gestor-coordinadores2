@@ -4,9 +4,10 @@ import Link from "next/link";
 import { RiskChip, initials } from "@/components/ui";
 import AtencionFormModal from "@/components/AtencionFormModal";
 import { RiskLevel, CoordinadorOpt } from "@/lib/logic";
+import { formatRut, rutMatchesQuery } from "@/lib/rut";
 
 export type AlertGroup = {
-  studentId: string;
+  studentRut: string;
   nombre: string;
   carrera: string;
   matricula: string;
@@ -40,7 +41,7 @@ export default function AlertList({ groups, coordinadores, sessionNombre, isAdmi
     return groups.filter(
       (g) =>
         (filter === "todas" || g.risk === filter) &&
-        (!q || g.nombre.toLowerCase().includes(q) || g.matricula.toLowerCase().includes(q) || g.carrera.toLowerCase().includes(q))
+        (!q || g.nombre.toLowerCase().includes(q) || g.matricula.toLowerCase().includes(q) || g.carrera.toLowerCase().includes(q) || rutMatchesQuery(g.studentRut, q))
     );
   }, [groups, filter, query]);
 
@@ -72,7 +73,7 @@ export default function AlertList({ groups, coordinadores, sessionNombre, isAdmi
         <div className="toolbar-right">
           <label className="search-box">
             <SearchIcon />
-            <input type="search" placeholder="Buscar alumno o matrícula…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" placeholder="Buscar alumno, RUT o matrícula…" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <span className="muted" style={{ fontSize: 12.5 }}>
             {list.length} estudiante{list.length === 1 ? "" : "s"} con alerta
@@ -88,14 +89,14 @@ export default function AlertList({ groups, coordinadores, sessionNombre, isAdmi
       ) : (
         <div className="alert-list">
           {list.map((g) => (
-            <div className={`card card-pad alert-card risk-${g.risk}`} key={g.studentId}>
+            <div className={`card card-pad alert-card risk-${g.risk}`} key={g.studentRut}>
               <div className="alert-card-head">
                 <div className="alert-who">
                   <div className="avatar">{initials(g.nombre)}</div>
                   <div style={{ minWidth: 0 }}>
                     <b>{g.nombre}</b>
                     <div className="alert-meta">
-                      {g.carrera} · {g.matricula}
+                      {g.carrera} · RUT {formatRut(g.studentRut)}
                     </div>
                     <div className="alert-tags">
                       <RiskChip level={g.risk} />
@@ -106,15 +107,15 @@ export default function AlertList({ groups, coordinadores, sessionNombre, isAdmi
                   </div>
                 </div>
                 <div className="alert-actions">
-                  <Link href={`/estudiantes/${g.studentId}`} className="btn btn-sm">
+                  <Link href={`/estudiantes/${g.studentRut}`} className="btn btn-sm">
                     Ver ficha
                   </Link>
                   <AtencionFormModal
-                    students={[{ id: g.studentId, nombre: g.nombre, matricula: g.matricula, carrera: g.carrera }]}
+                    students={[{ rut: g.studentRut, nombre: g.nombre, matricula: g.matricula, carrera: g.carrera }]}
                     coordinadores={coordinadores}
                     sessionNombre={sessionNombre}
                     isAdmin={isAdmin}
-                    presetStudentId={g.studentId}
+                    presetStudentRut={g.studentRut}
                     trigger={<button type="button" className="btn btn-sm btn-primary">+ Atender</button>}
                   />
                 </div>

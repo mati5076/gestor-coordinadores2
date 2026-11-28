@@ -1,0 +1,95 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { EstadoBadge, fmtDate } from "@/components/ui";
+import { formatRut, rutMatchesQuery } from "@/lib/rut";
+
+export type AtencionListRow = {
+  id: string;
+  studentRut: string;
+  studentNombre: string;
+  studentMatricula: string;
+  fecha: string; // YYYY-MM-DD (se muestra como dd/mm/aaaa)
+  tipo: string;
+  tema: string;
+  duracionMin: number;
+  responsable: string;
+  estado: string;
+};
+
+// Sin tildes y en minúsculas, para que "sepulveda" encuentre "Sepúlveda"
+const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+const SearchIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+  </svg>
+);
+
+export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
+  const [query, setQuery] = useState("");
+  const [estado, setEstado] = useState("todos");
+
+  const list = useMemo(() => {
+    const q = norm(query.trim());
+    return rows.filter((a) => {
+      if (estado !== "todos" && a.estado !== estado) return false;
+      if (!q) return true;
+      return (
+        rutMatchesQuery(a.studentRut, q) ||
+        [a.studentNombre, a.studentRut, formatRut(a.studentRut), a.studentMatricula, a.tipo, a.tema, a.responsable, fmtDate(a.fecha)].some((v) => norm(v).includes(q))
+      );
+    });
+  }, [rows, query, estado]);
+
+  const hayFiltros = query.trim() !== "" || estado !== "todos";
+
+  return (
+    <>
+      <div className="filters-row" style={{ marginBottom: 12 }}>
+        <label className="search-box">
+          <SearchIcon />
+          <input type="search" placeholder="Buscar RUT, estudiante, tema…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar atenciones" />
+        </label>
+        <select className="select-sm" value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Filtrar por estado">
+          <option value="todos">Todos los estados</option>
+          <option value="abierto">Abierto</option>
+          <option value="seguimiento">En seguimiento</option>
+          <option value="cerrado">Cerrado</option>
+        </select>
+        {hayFiltros && <button type="button" className="btn btn-sm" onClick={() => { setQuery(""); setEstado("todos"); }}>Limpiar filtros</button>}
+        <span className="muted" style={{ fontSize: 12.5, marginLeft: "auto" }}>
+          {list.length} de {rows.length} atención{rows.length === 1 ? "" : "es"}
+        </span>
+      </div>
+
+      <div className="card" style={{ overflowX: "auto" }}>
+        {rows.length === 0 ? (
+          <div className="empty-state">Aún no hay atenciones registradas.</div>
+        ) : list.length === 0 ? (
+          <div className="empty-state">Ninguna atención coincide con la búsqueda o el filtro.</div>
+        ) : (
+          <table>
+            <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th></tr></thead>
+            <tbody>
+              {list.map((a) => (
+                <tr key={a.id}>
+                  <td className="muted">{fmtDate(a.fecha)}</td>
+                  <td style={{ fontWeight: 600 }}>
+                    <Link href={`/estudiantes/${a.studentRut}`} style={{ color: "inherit" }}>{a.studentNombre}</Link>
+                  </td>
+                  <td className="muted" style={{ whiteSpace: "nowrap" }}>{formatRut(a.studentRut)}</td>
+                  <td>{a.tipo}</td>
+                  <td>{a.tema}</td>
+                  <td className="muted">{a.duracionMin} min</td>
+                  <td className="muted">{a.responsable}</td>
+                  <td><EstadoBadge estado={a.estado} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}

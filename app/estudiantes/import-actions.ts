@@ -4,6 +4,8 @@ import { getSession } from "@/lib/session";
 import { parseCSV } from "@/lib/csv";
 import { MODALIDADES } from "@/lib/logic";
 import { getScope } from "@/lib/scope";
+import { normalizeRut, formatRut } from "@/lib/rut";
+import { registrarBitacora } from "@/lib/bitacora";
 import { revalidatePath } from "next/cache";
 
 export type ImportResult = {
@@ -25,7 +27,8 @@ const norm = (s: string) =>
 // Encabezados aceptados (normalizados) -> campo interno
 const ALIASES: Record<string, string> = {
   nombre: "nombre", "nombre completo": "nombre", estudiante: "nombre",
-  matricula: "matricula", id: "matricula", "matricula id": "matricula", rut: "matricula",
+  rut: "rut", run: "rut", "rut alumno": "rut", "rut estudiante": "rut", "rut del estudiante": "rut",
+  matricula: "matricula", id: "matricula", "matricula id": "matricula", "n matricula": "matricula",
   carrera: "carrera",
   materia: "materia", seccion: "materia", "seccion materia": "materia", asignatura: "materia", "nombre de la materia": "materia",
   email: "email", correo: "email", "correo electronico": "email",
@@ -71,7 +74,7 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     const campo = ALIASES[norm(h)];
     if (campo && !(campo in colIndex)) colIndex[campo] = i;
   });
-  const faltan = ["nombre", "matricula", "carrera"].filter((c) => !(c in colIndex));
+  const faltan = ["nombre", "rut", "carrera"].filter((c) => !(c in colIndex));
   if (faltan.length) {
     return { ok: false, message: `Faltan columnas obligatorias: ${faltan.join(", ")}.`, ...vacio };
   }
@@ -88,17 +91,19 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     asistencia?: number; rendimiento?: string; evaluacionesPerdidas?: number;
   };
   type StudentData = {
-    nombre: string; matricula: string; carrera: string; email: string | null; telefono: string | null;
+    rut: string; nombre: string; matricula: string; carrera: string; email: string | null; telefono: string | null;
     riesgoManual: string | null; abandono: boolean; materias: Map<string, MateriaData>;
   };
 
   const errores: ImportResult["errores"] = [];
-  const porMatricula = new Map<string, StudentData>(); // los datos personales de la última fila ganan; las materias se acumulan
+  const porRut = new Map<string, StudentData>(); // el RUT identifica al estudiante; los datos personales de la última fila ganan y las materias se acumulan
 
   rows.slice(1).forEach((r, i) => {
     const fila = i + 2; // contando el encabezado como fila 1
-    const nombre = get(r, "nombre"), matricula = get(r, "matricula"), carreraRaw = get(r, "carrera");
-    if (!nombre || !matricula || !carreraRaw) return errores.push({ fila, motivo: "Nombre, matrícula y carrera son obligatorios." });
+    const nombre = get(r, "nombre"), matricula = get(r, "matricula"), carreraRaw = get(r, "carrera"), rutRaw = get(r, "rut");
+    if (!nombre || !rutRaw || !carreraRaw) return errores.push({ fila, motivo: "Nombre, RUT y carrera son obligatorios." });
+    const rut = normalizeRut(rutRaw);
+    if (!rut) return errores.push({ fila, motivo: `RUT "${rutRaw}" inválido (revisa el dígito verificador; ej. 12.345.678-5).` });
 
     // Carrera: debe existir en el catálogo (el administrador la crea sola) y ser de las que el usuario atiende.
     let carrera = catalogo.get(norm(carreraRaw));
@@ -152,11 +157,11 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
       };
     }
 
-    const prev = porMatricula.get(matricula);
+    const prev = porRut.get(rut);
     const materias = prev?.materias ?? new Map<string, MateriaData>();
     if (materia) materias.set(materia.nombre.toLowerCase(), materia); // misma materia repetida: gana la última fila
-    porMatricula.set(matricula, {
-      nombre, matricula, carrera,
+    porRut.set(rut, {
+      rut, nombre, matricula: matricula || prev?.matricula || "", carrera,
       email: email || null,
       telefono: get(r, "telefono") || null,
       riesgoManual: riesgoRaw || null,
@@ -165,16 +170,16 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     });
   });
 
-  const datos = [...porMatricula.values()];
+  const datos = [...porRut.values()];
 
-  // Una matrícula que ya existe en una carrera que el coordinador no atiende no se puede tocar.
+  // Un RUT que ya existe en una carrera que el coordinador no atiende no se puede tocar.
   const existentes = new Map<string, string>(
-    (await prisma.student.findMany({ where: { matricula: { in: datos.map((d) => d.matricula) } }, select: { matricula: true, carrera: true } })).map((s: { matricula: string; carrera: string }): [string, string] => [s.matricula, s.carrera])
+    (await prisma.student.findMany({ where: { rut: { in: datos.map((d) => d.rut) } }, select: { rut: true, carrera: true } })).map((s: { rut: string; carrera: string }): [string, string] => [s.rut, s.carrera])
   );
   const aImportar = datos.filter((d) => {
-    const carreraActual = existentes.get(d.matricula);
+    const carreraActual = existentes.get(d.rut);
     if (carreraActual !== undefined && permitidas && !permitidas.has(carreraActual)) {
-      errores.push({ fila: 0, motivo: `La matrícula ${d.matricula} ya existe en una carrera que no atiendes; no se modificó.` });
+      errores.push({ fila: 0, motivo: `El RUT ${formatRut(d.rut)} ya existe en una carrera que no atiendes; no se modificó.` });
       return false;
     }
     return true;
@@ -188,12 +193,18 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     for (let i = 0; i < aImportar.length; i += 20) {
       await prisma.$transaction(
         async (tx) => {
-          for (const { materias, ...d } of aImportar.slice(i, i + 20)) {
-            const st = await tx.student.upsert({ where: { matricula: d.matricula }, create: d, update: d, select: { id: true } });
+          for (const { materias, matricula, ...d } of aImportar.slice(i, i + 20)) {
+            // Si el CSV no trae matrícula, un estudiante nuevo usa su RUT como matrícula y uno existente conserva la suya.
+            const st = await tx.student.upsert({
+              where: { rut: d.rut },
+              create: { ...d, matricula: matricula || d.rut },
+              update: { ...d, ...(matricula ? { matricula } : {}) },
+              select: { rut: true },
+            });
             for (const m of materias.values()) {
               await tx.materia.upsert({
-                where: { studentId_nombre: { studentId: st.id, nombre: m.nombre } },
-                create: { studentId: st.id, ...m },
+                where: { studentRut_nombre: { studentRut: st.rut, nombre: m.nombre } },
+                create: { studentRut: st.rut, ...m },
                 update: m,
               });
               nMaterias++;
@@ -213,6 +224,16 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
   revalidatePath("/alertas");
   revalidatePath("/admin/usuarios");
 
-  const actualizados = aImportar.filter((d) => existentes.has(d.matricula)).length;
+  const actualizados = aImportar.filter((d) => existentes.has(d.rut)).length;
+  await registrarBitacora({
+    tipo: "importacion", accion: "importó",
+    titulo: `Importación de estudiantes desde CSV (${file.name})`,
+    detalle: [
+      `Estudiantes creados: ${aImportar.length - actualizados} · actualizados: ${actualizados} · materias guardadas: ${nMaterias}`,
+      carrerasNuevas.size && `Carreras nuevas: ${[...carrerasNuevas].join(", ")}`,
+      errores.length && `Filas con error u omitidas: ${errores.length}`,
+    ].filter(Boolean).join("\n"),
+    actor: scope,
+  });
   return { ok: true, creados: aImportar.length - actualizados, actualizados, materias: nMaterias, errores };
 }

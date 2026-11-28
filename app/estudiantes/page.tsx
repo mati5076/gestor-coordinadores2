@@ -22,15 +22,15 @@ export default async function EstudiantesPage() {
 
   // Todo se calcula aquí, en el servidor; el componente cliente solo busca, filtra y exporta.
   const rows: StudentRow[] = students.map((s) => {
-    const ats = atenciones.filter((a) => a.studentId === s.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const ats = atenciones.filter((a) => a.studentRut === s.rut).sort((a, b) => b.fecha.localeCompare(a.fecha));
     return {
-      id: s.id, nombre: s.nombre, matricula: s.matricula, carrera: s.carrera, email: s.email ?? null, telefono: s.telefono ?? null,
+      rut: s.rut, nombre: s.nombre, matricula: s.matricula, carrera: s.carrera, email: s.email ?? null, telefono: s.telefono ?? null,
       riesgoManual: s.riesgoManual, abandono: s.abandono, materias: s.materias,
       riesgo: computeRisk(s, atenciones).level, nAtenciones: ats.length, ultimaAtencion: ats[0]?.fecha ?? null,
     };
   });
   const atRows: AtencionRow[] = atencionesRaw.map((a) => ({
-    studentId: a.studentId, fecha: a.fecha.toISOString().slice(0, 10), responsable: a.responsable, tipo: a.tipo, tema: a.tema,
+    studentRut: a.studentRut, fecha: a.fecha.toISOString().slice(0, 10), responsable: a.responsable, tipo: a.tipo, tema: a.tema,
     duracionMin: a.duracionMin, estado: a.estado, resueltoPrimerContacto: a.resueltoPrimerContacto,
     fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
     fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, observaciones: a.observaciones, acuerdos: a.acuerdos,

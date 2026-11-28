@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getHighRiskStudents, RiskyStudent } from "@/lib/risk-alerts";
 import { isSmtpConfigured, sendMail } from "@/lib/mailer";
 import { getScopeForUser } from "@/lib/scope";
+import { formatRut } from "@/lib/rut";
 
 export type SendResult = { ok: boolean; sent: number; message: string };
 
@@ -16,11 +17,11 @@ function buildEmail(students: RiskyStudent[]) {
   const subject = `Alerta: ${students.length} estudiante(s) con riesgo requieren seguimiento`;
   const text =
     "Alerta — Alumnos con riesgo, favor de hacer seguimiento:\n\n" +
-    students.map((s) => `• ${s.nombre} (${s.matricula}, ${s.carrera}) — ${nivel(s.nivel)}`).join("\n");
+    students.map((s) => `• ${s.nombre} (RUT ${formatRut(s.rut)}, ${s.carrera}) — ${nivel(s.nivel)}`).join("\n");
   const rows = students
     .map(
       (s) =>
-        `<tr><td style="padding:8px 10px;border-bottom:1px solid #e6e6e6"><b>${esc(s.nombre)}</b><br><span style="color:#6b6b6b;font-size:12px">${esc(s.matricula)} · ${esc(s.carrera)}</span></td>` +
+        `<tr><td style="padding:8px 10px;border-bottom:1px solid #e6e6e6"><b>${esc(s.nombre)}</b><br><span style="color:#6b6b6b;font-size:12px">RUT ${esc(formatRut(s.rut))} · ${esc(s.carrera)}</span></td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #e6e6e6;color:${s.nivel === "rojo" ? "#E30613" : "#8A6100"};font-weight:600">${nivel(s.nivel)}</td></tr>`
     )
     .join("");
@@ -52,17 +53,17 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
   // (Un correo sin cuenta, o el del administrador, recibe todos.)
   const risky = await getHighRiskStudents(cuenta ? await getScopeForUser(cuenta) : undefined);
   const log = await prisma.alertEmailLog.findMany();
-  const logMap = new Map(log.map((l) => [l.studentId, l.nivel]));
+  const logMap = new Map(log.map((l) => [l.studentRut, l.nivel]));
 
   // Quien ya no está en riesgo se olvida, para volver a avisar si reincide.
-  const riskyIds = new Set(risky.map((s) => s.id));
-  const stale = log.filter((l) => !riskyIds.has(l.studentId)).map((l) => l.studentId);
-  if (stale.length) await prisma.alertEmailLog.deleteMany({ where: { studentId: { in: stale } } });
+  const riskyIds = new Set(risky.map((s) => s.rut));
+  const stale = log.filter((l) => !riskyIds.has(l.studentRut)).map((l) => l.studentRut);
+  if (stale.length) await prisma.alertEmailLog.deleteMany({ where: { studentRut: { in: stale } } });
 
   const pending = opts.force
     ? risky
     : risky.filter((s) => {
-        const prev = logMap.get(s.id);
+        const prev = logMap.get(s.rut);
         return !prev || (prev === "amarillo" && s.nivel === "rojo");
       });
   if (pending.length === 0) return { ok: true, sent: 0, message: "No hay alertas nuevas que enviar." };
@@ -76,8 +77,8 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
   await Promise.all(
     pending.map((s) =>
       prisma.alertEmailLog.upsert({
-        where: { studentId: s.id },
-        create: { studentId: s.id, nivel: s.nivel },
+        where: { studentRut: s.rut },
+        create: { studentRut: s.rut, nivel: s.nivel },
         update: { nivel: s.nivel, sentAt: new Date() },
       })
     )
