@@ -68,7 +68,7 @@ export async function notifyCoordinatorOfNewAlerts(): Promise<void> {
   const esElMismo = coordinatorEmail === session.email.toLowerCase();
 
   try {
-    await sendRiskSummaryToUser({ id: session.sub, email: session.email });
+    await sendRiskSummaryToUser({ id: session.sub, email: session.email, nombre: session.nombre });
   } catch (e) {
     console.error("[alertas] no se pudo enviar el resumen al usuario:", e);
   }

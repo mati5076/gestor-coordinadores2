@@ -9,9 +9,9 @@
 // que terminen en "@inacapmail.cl".
 // ============================================================================
 
-export const ALLOWED_EMAIL_DOMAIN = "@inacapmail.cl";
+export const ALLOWED_EMAIL_DOMAINS = ["@inacapmail.cl" , "@inacap.cl"];
 // Única cuenta con permiso para crear cuentas de coordinadores (página /admin/usuarios).
-export const ADMIN_EMAIL = "admin@inacapmail.cl";
+export const ADMIN_EMAILS = ["admin@inacapmail.cl" , "jalvarezg@inacap.cl"];
 export const SESSION_COOKIE = "session";
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 días
 
@@ -23,11 +23,12 @@ export type SessionPayload = {
 };
 
 export function isAllowedEmail(email: string) {
-  return email.trim().toLowerCase().endsWith(ALLOWED_EMAIL_DOMAIN);
+  const e = email.trim().toLowerCase();
+  return ALLOWED_EMAIL_DOMAINS.some((d) => e.endsWith(d));
 }
 
 export function isAdminEmail(email: string | null | undefined) {
-  return (email ?? "").trim().toLowerCase() === ADMIN_EMAIL;
+  return ADMIN_EMAILS.includes((email ?? "").trim().toLowerCase());
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

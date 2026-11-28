@@ -3,13 +3,12 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { RiskChip, initials } from "@/components/ui";
 import AtencionFormModal from "@/components/AtencionFormModal";
-import { RiskLevel } from "@/lib/logic";
+import { RiskLevel, CoordinadorOpt } from "@/lib/logic";
 
 export type AlertGroup = {
   studentId: string;
   nombre: string;
   carrera: string;
-  seccion?: string | null;
   matricula: string;
   risk: RiskLevel;
   reasons: { ic: string; tipo: string; detalle: string }[];
@@ -23,7 +22,7 @@ const SearchIcon = () => (
   </svg>
 );
 
-export default function AlertList({ groups }: { groups: AlertGroup[] }) {
+export default function AlertList({ groups, coordinadores, sessionNombre }: { groups: AlertGroup[]; coordinadores: CoordinadorOpt[]; sessionNombre: string }) {
   const [filter, setFilter] = useState<Filter>("todas");
   const [query, setQuery] = useState("");
 
@@ -96,8 +95,7 @@ export default function AlertList({ groups }: { groups: AlertGroup[] }) {
                   <div style={{ minWidth: 0 }}>
                     <b>{g.nombre}</b>
                     <div className="alert-meta">
-                      {g.carrera}
-                      {g.seccion ? ` (${g.seccion})` : ""} · {g.matricula}
+                      {g.carrera} · {g.matricula}
                     </div>
                     <div className="alert-tags">
                       <RiskChip level={g.risk} />
@@ -112,7 +110,9 @@ export default function AlertList({ groups }: { groups: AlertGroup[] }) {
                     Ver ficha
                   </Link>
                   <AtencionFormModal
-                    students={[{ id: g.studentId, nombre: g.nombre, matricula: g.matricula }]}
+                    students={[{ id: g.studentId, nombre: g.nombre, matricula: g.matricula, carrera: g.carrera }]}
+                    coordinadores={coordinadores}
+                    sessionNombre={sessionNombre}
                     presetStudentId={g.studentId}
                     trigger={<button type="button" className="btn btn-sm btn-primary">+ Atender</button>}
                   />

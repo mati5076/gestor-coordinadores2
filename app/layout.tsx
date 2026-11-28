@@ -4,6 +4,7 @@ import AppShell from "@/components/AppShell";
 import { getSession } from "@/lib/session";
 import { isAdminEmail } from "@/lib/auth";
 import { getHighRiskStudents } from "@/lib/risk-alerts";
+import { getScopeForUser } from "@/lib/scope";
 
 export const metadata: Metadata = {
   title: "Seguimiento — Gestión de Atención Estudiantil",
@@ -17,7 +18,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   const user = session ? { nombre: session.nombre, email: session.email, isAdmin: isAdminEmail(session.email) } : null;
   // Solo consultamos la base de datos si hay sesión (en /login y /cambiar-password no aplica).
-  const riskyStudents = session ? await getHighRiskStudents() : [];
+  const riskyStudents = session ? await getHighRiskStudents(await getScopeForUser({ id: session.sub, email: session.email, nombre: session.nombre })) : [];
 
   return (
     <html lang="es">

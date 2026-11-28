@@ -1,18 +1,24 @@
 import { prisma } from "@/lib/prisma";
-import { computeAlerts, RiskLevel, StudentDTO, AtencionDTO } from "@/lib/logic";
+import { computeAlerts, RiskLevel } from "@/lib/logic";
+import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import { requireScope } from "@/lib/scope";
+import { coordinadoresDeAtencion } from "@/lib/coordinadores";
 import { Topbar } from "@/components/ui";
 import AlertList, { AlertGroup } from "@/components/AlertList";
 
 const RISK_ORDER: Record<RiskLevel, number> = { rojo: 0, amarillo: 1, verde: 2 };
 
+export const dynamic = "force-dynamic";
+
 export default async function AlertasPage() {
-  const [studentsRaw, atencionesRaw] = await Promise.all([prisma.student.findMany(), prisma.atencion.findMany()]);
-  const students: StudentDTO[] = studentsRaw.map((s) => ({ ...s, rendimiento: s.rendimiento as any, riesgoManual: s.riesgoManual as any }));
-  const atenciones: AtencionDTO[] = atencionesRaw.map((a) => ({
-    ...a, estado: a.estado as any, fecha: a.fecha.toISOString().slice(0, 10),
-    fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, updatedAt: a.updatedAt.toISOString().slice(0, 10),
-  }));
+  const scope = await requireScope();
+  const [studentsRaw, atencionesRaw, coordinadores] = await Promise.all([
+    prisma.student.findMany({ where: scope.studentWhere, include: withMaterias }),
+    prisma.atencion.findMany({ where: scope.atencionWhere }),
+    coordinadoresDeAtencion(scope),
+  ]);
+  const students = studentsRaw.map(toStudentDTO);
+  const atenciones = atencionesRaw.map(toAtencionDTO);
 
   // computeAlerts() sigue devolviendo una alerta por motivo (para el resumen
   // del dashboard). Acá las agrupamos por estudiante: un caso crítico con
@@ -23,7 +29,7 @@ export default async function AlertasPage() {
     const s = students.find((st) => st.id === a.studentId);
     if (!s) continue;
     if (!groupedMap.has(a.studentId)) {
-      groupedMap.set(a.studentId, { studentId: s.id, nombre: s.nombre, carrera: s.carrera, seccion: s.seccion, matricula: s.matricula, risk: a.risk, reasons: [] });
+      groupedMap.set(a.studentId, { studentId: s.id, nombre: s.nombre, carrera: s.carrera, matricula: s.matricula, risk: a.risk, reasons: [] });
     }
     groupedMap.get(a.studentId)!.reasons.push({ ic: a.ic, tipo: a.tipo, detalle: a.detalle });
   }
@@ -57,7 +63,7 @@ export default async function AlertasPage() {
           </div>
         </div>
 
-        <AlertList groups={groups} />
+        <AlertList groups={groups} coordinadores={coordinadores} sessionNombre={scope.nombre} />
       </div>
     </>
   );

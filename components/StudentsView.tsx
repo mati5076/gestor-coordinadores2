@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RiskChip, initials, fmtDate } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
 import StudentExport, { StudentRow, AtencionRow } from "@/components/StudentExport";
-import { MODALIDADES, RiskLevel, asistenciaEstado, asistenciaMinimaDe, modalidadLabel, fmtPct } from "@/lib/logic";
+import { MODALIDADES, RiskLevel, asistenciaEstado, asistenciaMinimaDe, fmtPct } from "@/lib/logic";
 
 type RiesgoFilter = "todos" | RiskLevel;
 type AsistenciaFilter = "todas" | "critica" | "baja" | "normal";
@@ -19,7 +19,40 @@ const SearchIcon = () => (
   </svg>
 );
 
-export default function StudentsView({ students, atenciones }: { students: StudentRow[]; atenciones: AtencionRow[] }) {
+const MAX_MATERIAS_VISIBLES = 3;
+
+/** Materias del estudiante con su asistencia (en rojo/ámbar si está bajo el mínimo). Muestra 3 y "+N más". */
+function MateriasCell({ materias }: { materias: StudentRow["materias"] }) {
+  if (materias.length === 0) return <span className="muted">Sin materias</span>;
+  const visibles = materias.slice(0, MAX_MATERIAS_VISIBLES);
+  const resto = materias.slice(MAX_MATERIAS_VISIBLES);
+  return (
+    <div className="materia-list" title={materias.map((m) => m.nombre).join("\n")}>
+      {visibles.map((m, i) => {
+        const est = asistenciaEstado(m);
+        return (
+          <div className="m-line" key={m.id ?? i}>
+            <span className="m-name">{m.nombre}</span>
+            {est === "na" ? (
+              <span className="muted" style={{ fontSize: 11.5 }}>sin asistencia</span>
+            ) : (
+              <span style={{ fontWeight: 600, color: est === "critica" ? "var(--rojo)" : est === "baja" ? "var(--amarillo)" : undefined }}>
+                {fmtPct(m.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>/ mín. {asistenciaMinimaDe(m)}%</span>
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {resto.length > 0 && (
+        <span className="muted" style={{ fontSize: 11.5 }}>
+          +{resto.length} más{resto.some((m) => ["critica", "baja"].includes(asistenciaEstado(m))) ? " (con asistencia baja)" : ""}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export default function StudentsView({ students, atenciones, carreras: carrerasEditables }: { students: StudentRow[]; atenciones: AtencionRow[]; carreras: string[] }) {
   const [query, setQuery] = useState("");
   const [riesgo, setRiesgo] = useState<RiesgoFilter>("todos");
   const [carrera, setCarrera] = useState("todas");
@@ -39,14 +72,15 @@ export default function StudentsView({ students, atenciones }: { students: Stude
   const coincide = (s: StudentRow, ignorarRiesgo: boolean) => {
     if (!ignorarRiesgo && riesgo !== "todos" && s.riesgo !== riesgo) return false;
     if (carrera !== "todas" && s.carrera !== carrera) return false;
-    if (rendimiento !== "todos" && s.rendimiento !== rendimiento) return false;
+    // Los filtros de materia se cumplen si ALGUNA de las materias del estudiante coincide.
+    if (rendimiento !== "todos" && !s.materias.some((m) => m.rendimiento === rendimiento)) return false;
     if (abandono === "si" && !s.abandono) return false;
     if (abandono === "no" && s.abandono) return false;
-    if (modalidad !== "todas" && (s.modalidad ?? "sin") !== modalidad) return false;
+    if (modalidad !== "todas" && !s.materias.some((m) => (m.modalidad ?? "sin") === modalidad)) return false;
     // La asistencia se compara contra el mínimo de cada materia (las online no tienen asistencia)
-    if (asistencia !== "todas" && asistenciaEstado(s) !== asistencia) return false;
+    if (asistencia !== "todas" && !s.materias.some((m) => asistenciaEstado(m) === asistencia)) return false;
     const q = norm(query.trim());
-    if (q && ![s.nombre, s.matricula, s.carrera, s.seccion, s.email].some((v) => norm(v).includes(q))) return false;
+    if (q && ![s.nombre, s.matricula, s.carrera, s.email, ...s.materias.map((m) => m.nombre)].some((v) => norm(v).includes(q))) return false;
     return true;
   };
 
@@ -95,7 +129,7 @@ export default function StudentsView({ students, atenciones }: { students: Stude
         <div className="toolbar-right">
           <label className="search-box">
             <SearchIcon />
-            <input type="search" placeholder="Buscar nombre, matrícula, carrera…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
+            <input type="search" placeholder="Buscar nombre, matrícula, carrera, materia…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
           </label>
           <StudentExport students={list} atenciones={atenciones} />
         </div>
@@ -108,7 +142,7 @@ export default function StudentsView({ students, atenciones }: { students: Stude
         </select>
         <select className="select-sm" value={asistencia} onChange={(e) => setAsistencia(e.target.value as AsistenciaFilter)} aria-label="Filtrar por asistencia">
           <option value="todas">Toda asistencia</option>
-          <option value="critica">Crítica (bajo el mínimo de la materia)</option>
+          <option value="critica">Crítica (alguna materia bajo el mínimo)</option>
           <option value="baja">Baja (a menos de 10 puntos del mínimo)</option>
           <option value="normal">Normal</option>
         </select>
@@ -146,7 +180,7 @@ export default function StudentsView({ students, atenciones }: { students: Stude
         ) : (
           <table>
             <thead>
-              <tr><th>Estudiante</th><th>Carrera</th><th>Sección</th><th>Tipo de materia</th><th>Asistencia</th><th>Riesgo</th><th>Atenciones</th><th>Última atención</th><th></th></tr>
+              <tr><th>Estudiante</th><th>Carrera</th><th>Materias</th><th>Riesgo</th><th>Atenciones</th><th>Última atención</th><th></th></tr>
             </thead>
             <tbody>
               {list.map((s) => (
@@ -161,22 +195,12 @@ export default function StudentsView({ students, atenciones }: { students: Stude
                     </Link>
                   </td>
                   <td>{s.carrera}</td>
-                  <td className="muted">{s.seccion || "—"}</td>
-                  <td className="muted" style={{ fontSize: 12.5 }}>{modalidadLabel(s.modalidad)}</td>
-                  {(() => {
-                    const est = asistenciaEstado(s);
-                    if (est === "na") return <td className="muted">Sin asistencia</td>;
-                    return (
-                      <td style={{ fontWeight: 600, color: est === "critica" ? "var(--rojo)" : est === "baja" ? "var(--amarillo)" : undefined }}>
-                        {fmtPct(s.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>/ mín. {asistenciaMinimaDe(s)}%</span>
-                      </td>
-                    );
-                  })()}
+                  <td><MateriasCell materias={s.materias} /></td>
                   <td><RiskChip level={s.riesgo} /></td>
                   <td>{s.nAtenciones}</td>
                   <td className="muted">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                    <StudentFormModal existing={s} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
+                    <StudentFormModal existing={s} carreras={carrerasEditables} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
                     <Link href={`/estudiantes/${s.id}`} className="muted">Ver ficha →</Link>
                   </td>
                 </tr>

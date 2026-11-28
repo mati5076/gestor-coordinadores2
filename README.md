@@ -82,10 +82,34 @@ Te va a redirigir a `/login`. Cuentas de ejemplo del seed:
 
 ## Asistencia en porcentaje
 
-`Student.asistencia` es un `Float` de 0 a 100 (por defecto 100). Reglas en `lib/logic.ts`:
+`Materia.asistencia` (antes `Student.asistencia`) es un `Float` de 0 a 100 (por defecto 100). Reglas en `lib/logic.ts`:
 **menos de 75 %** → riesgo alto (`ASISTENCIA_CRITICA`), **menos de 85 %** → riesgo medio
 (`ASISTENCIA_BAJA`). Se captura con decimales (ej. 82,5) en el formulario, se muestra como `%` en la
 lista y la ficha, y en el CSV la columna se llama `asistencia` (acepta `85`, `85%` o `85,5`).
+
+## Carreras, coordinadores y materias
+
+**Carreras por coordinador.** En **Administración** (`/admin/usuarios`, paneles desplegables) el administrador
+mantiene el catálogo de **Carreras** y, en "Carreras que atiende cada coordinador", marca qué carreras puede ver
+cada uno (ej.: *Coordinador X → Administración, Ingeniería Informática e Ingeniería en Telecomunicaciones*).
+Un coordinador solo ve —en el panel, estudiantes, atenciones, alertas, correos de riesgo e importación— a los
+estudiantes de sus carreras; el administrador ve todas. El filtro está centralizado en `lib/scope.ts`
+(`getScope` / `requireScope`) y se revalida en cada Server Action. Un coordinador sin carreras asignadas no ve estudiantes.
+La lista desplegable **Carrera** del formulario de estudiante sale de este catálogo (el nombre de una carrera no se
+edita; para quitarla no puede tener estudiantes).
+
+**Responsable de la atención.** En Atenciones, "Responsable" es una lista desplegable con los coordinadores que
+atienden la carrera del estudiante elegido (`lib/coordinadores.ts`); el servidor valida que el elegido corresponda.
+
+**Varias materias por estudiante.** Cada estudiante puede tener 6 o más materias (tabla `Materia`), creadas o editadas
+con "+ Agregar materia" en el formulario del estudiante. Cada materia lleva su propio tipo, asistencia (y mínimo),
+rendimiento y evaluaciones no rendidas. El **riesgo** del estudiante es el de su peor materia y los motivos indican
+de qué materia vienen (`lib/logic.ts`). CSV/Excel: una fila por materia (misma matrícula = mismo estudiante).
+
+**Migración (una vez):** `npx prisma db push` y luego ejecutar `prisma/migrate-materias.sql` en el SQL Editor de
+Supabase: pasa la materia/asistencia/rendimiento actuales de cada estudiante a una materia, llena el catálogo de
+carreras y deja a las cuentas existentes con todas las carreras (para que nadie pierda acceso mientras el
+administrador reparte las suyas). Las columnas antiguas de `Student` se conservan sin uso.
 
 ## Alertas emergentes de riesgo
 

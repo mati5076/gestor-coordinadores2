@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseCSV } from "@/lib/csv";
 import { MODALIDADES } from "@/lib/logic";
+import { getScope } from "@/lib/scope";
 import { revalidatePath } from "next/cache";
 
 export type ImportResult = {
@@ -10,6 +11,8 @@ export type ImportResult = {
   message?: string;
   creados: number;
   actualizados: number;
+  /** Materias creadas o actualizadas. */
+  materias?: number;
   errores: { fila: number; motivo: string }[];
 };
 
@@ -24,7 +27,7 @@ const ALIASES: Record<string, string> = {
   nombre: "nombre", "nombre completo": "nombre", estudiante: "nombre",
   matricula: "matricula", id: "matricula", "matricula id": "matricula", rut: "matricula",
   carrera: "carrera",
-  seccion: "seccion", materia: "seccion", "seccion materia": "seccion",
+  materia: "materia", seccion: "materia", "seccion materia": "materia", asignatura: "materia", "nombre de la materia": "materia",
   email: "email", correo: "email", "correo electronico": "email",
   telefono: "telefono", celular: "telefono", fono: "telefono",
   asistencia: "asistencia", "% asistencia": "asistencia", "asistencia %": "asistencia", "porcentaje de asistencia": "asistencia", "porcentaje asistencia": "asistencia",
@@ -51,8 +54,8 @@ const esSi = (v: string) => ["si", "s", "true", "1", "x", "yes", "y"].includes(n
 export async function importStudentsCSV(formData: FormData): Promise<ImportResult> {
   const vacio = { creados: 0, actualizados: 0, errores: [] as ImportResult["errores"] };
 
-  const session = await getSession();
-  if (!session) return { ok: false, message: "Sesión no válida. Vuelve a iniciar sesión.", ...vacio };
+  const scope = await getScope();
+  if (!scope) return { ok: false, message: "Sesión no válida. Vuelve a iniciar sesión.", ...vacio };
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Selecciona un archivo CSV.", ...vacio };
@@ -73,14 +76,39 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     return { ok: false, message: `Faltan columnas obligatorias: ${faltan.join(", ")}.`, ...vacio };
   }
   const get = (r: string[], campo: string) => (campo in colIndex ? (r[colIndex[campo]] ?? "").trim() : "");
+  const tieneModCols = "modalidad" in colIndex || "asistenciaMinima" in colIndex;
+
+  // Catálogo de carreras (sin distinguir mayúsculas ni tildes): el CSV puede escribirla distinto y se usa el nombre oficial.
+  const catalogo = new Map<string, string>((await prisma.carrera.findMany({ select: { nombre: true } })).map((c: { nombre: string }): [string, string] => [norm(c.nombre), c.nombre]));
+  const permitidas = scope.carreras === null ? null : new Set(scope.carreras);
+  const carrerasNuevas = new Set<string>(); // solo las puede crear el administrador
+
+  type MateriaData = {
+    nombre: string; modalidad?: string | null; asistenciaMinima?: number | null;
+    asistencia?: number; rendimiento?: string; evaluacionesPerdidas?: number;
+  };
+  type StudentData = {
+    nombre: string; matricula: string; carrera: string; email: string | null; telefono: string | null;
+    riesgoManual: string | null; abandono: boolean; materias: Map<string, MateriaData>;
+  };
 
   const errores: ImportResult["errores"] = [];
-  const porMatricula = new Map<string, any>(); // si se repite en el archivo gana la última fila
+  const porMatricula = new Map<string, StudentData>(); // los datos personales de la última fila ganan; las materias se acumulan
 
   rows.slice(1).forEach((r, i) => {
     const fila = i + 2; // contando el encabezado como fila 1
-    const nombre = get(r, "nombre"), matricula = get(r, "matricula"), carrera = get(r, "carrera");
-    if (!nombre || !matricula || !carrera) return errores.push({ fila, motivo: "Nombre, matrícula y carrera son obligatorios." });
+    const nombre = get(r, "nombre"), matricula = get(r, "matricula"), carreraRaw = get(r, "carrera");
+    if (!nombre || !matricula || !carreraRaw) return errores.push({ fila, motivo: "Nombre, matrícula y carrera son obligatorios." });
+
+    // Carrera: debe existir en el catálogo (el administrador la crea sola) y ser de las que el usuario atiende.
+    let carrera = catalogo.get(norm(carreraRaw));
+    if (!carrera) {
+      if (!scope.isAdmin) return errores.push({ fila, motivo: `La carrera "${carreraRaw}" no está en el catálogo. Pídele al administrador que la agregue.` });
+      carrera = carreraRaw.replace(/\s+/g, " ").trim();
+      catalogo.set(norm(carrera), carrera);
+      carrerasNuevas.add(carrera);
+    }
+    if (permitidas && !permitidas.has(carrera)) return errores.push({ fila, motivo: `No tienes asignada la carrera "${carrera}".` });
 
     const rendRaw = norm(get(r, "rendimiento"));
     if (rendRaw && !RENDIMIENTOS.includes(rendRaw)) return errores.push({ fila, motivo: `Rendimiento "${get(r, "rendimiento")}" inválido (alto, medio o bajo).` });
@@ -102,38 +130,77 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     }
 
     const asisRaw = get(r, "asistencia").replace("%", "").replace(",", ".").trim(), evals = get(r, "evaluacionesPerdidas");
-    const asis = asisRaw === "" ? 100 : Number(asisRaw);
-    if (!Number.isFinite(asis) || asis < 0 || asis > 100) return errores.push({ fila, motivo: `Asistencia "${get(r, "asistencia")}" inválida (porcentaje entre 0 y 100).` });
+    const asis = asisRaw === "" ? null : Number(asisRaw);
+    if (asis !== null && (!Number.isFinite(asis) || asis < 0 || asis > 100)) return errores.push({ fila, motivo: `Asistencia "${get(r, "asistencia")}" inválida (porcentaje entre 0 y 100).` });
     if (evals && !/^\d+$/.test(evals)) return errores.push({ fila, motivo: "Evaluaciones no rendidas debe ser un número entero ≥ 0." });
 
     const email = get(r, "email");
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return errores.push({ fila, motivo: `Email "${email}" inválido.` });
 
+    // ¿Esta fila trae una materia? Sí si tiene nombre de materia o cualquier dato propio de una materia.
+    const nombreMateria = get(r, "materia").replace(/\s+/g, " ");
+    const traeDatosMateria = !!(modRaw || minRaw || asisRaw || rendRaw || evals);
+    let materia: MateriaData | null = null;
+    if (nombreMateria || traeDatosMateria) {
+      materia = {
+        nombre: nombreMateria || "General",
+        // Lo que el CSV no trae (columna ausente o celda vacía) no se toca en una materia que ya existe.
+        ...(tieneModCols ? { modalidad: modalidad ?? (asistenciaMinima !== null ? "otra" : null), asistenciaMinima } : {}),
+        ...(asis !== null ? { asistencia: Math.round(asis * 10) / 10 } : {}),
+        ...(rendRaw ? { rendimiento: rendRaw } : {}),
+        ...(evals ? { evaluacionesPerdidas: Number(evals) } : {}),
+      };
+    }
+
+    const prev = porMatricula.get(matricula);
+    const materias = prev?.materias ?? new Map<string, MateriaData>();
+    if (materia) materias.set(materia.nombre.toLowerCase(), materia); // misma materia repetida: gana la última fila
     porMatricula.set(matricula, {
       nombre, matricula, carrera,
-      seccion: get(r, "seccion") || null,
       email: email || null,
       telefono: get(r, "telefono") || null,
-      asistencia: Math.round(asis * 10) / 10,
-      // Si el CSV no trae estas columnas, no se tocan los valores que ya tiene el estudiante (undefined = Prisma lo ignora)
-      modalidad: !("modalidad" in colIndex) && !("asistenciaMinima" in colIndex) ? undefined : modalidad ?? (asistenciaMinima !== null ? "otra" : null),
-      asistenciaMinima: !("modalidad" in colIndex) && !("asistenciaMinima" in colIndex) ? undefined : asistenciaMinima,
-      rendimiento: rendRaw || "medio",
-      evaluacionesPerdidas: evals ? Number(evals) : 0,
       riesgoManual: riesgoRaw || null,
       abandono: esSi(get(r, "abandono")),
+      materias,
     });
   });
 
   const datos = [...porMatricula.values()];
-  const existentes = new Set(
-    (await prisma.student.findMany({ where: { matricula: { in: datos.map((d) => d.matricula) } }, select: { matricula: true } })).map((s) => s.matricula)
-  );
 
+  // Una matrícula que ya existe en una carrera que el coordinador no atiende no se puede tocar.
+  const existentes = new Map<string, string>(
+    (await prisma.student.findMany({ where: { matricula: { in: datos.map((d) => d.matricula) } }, select: { matricula: true, carrera: true } })).map((s: { matricula: string; carrera: string }): [string, string] => [s.matricula, s.carrera])
+  );
+  const aImportar = datos.filter((d) => {
+    const carreraActual = existentes.get(d.matricula);
+    if (carreraActual !== undefined && permitidas && !permitidas.has(carreraActual)) {
+      errores.push({ fila: 0, motivo: `La matrícula ${d.matricula} ya existe en una carrera que no atiendes; no se modificó.` });
+      return false;
+    }
+    return true;
+  });
+
+  let nMaterias = 0;
   try {
-    for (let i = 0; i < datos.length; i += 100) {
+    if (carrerasNuevas.size) {
+      await prisma.carrera.createMany({ data: [...carrerasNuevas].map((nombre) => ({ nombre })), skipDuplicates: true });
+    }
+    for (let i = 0; i < aImportar.length; i += 20) {
       await prisma.$transaction(
-        datos.slice(i, i + 100).map((d) => prisma.student.upsert({ where: { matricula: d.matricula }, create: d, update: d }))
+        async (tx) => {
+          for (const { materias, ...d } of aImportar.slice(i, i + 20)) {
+            const st = await tx.student.upsert({ where: { matricula: d.matricula }, create: d, update: d, select: { id: true } });
+            for (const m of materias.values()) {
+              await tx.materia.upsert({
+                where: { studentId_nombre: { studentId: st.id, nombre: m.nombre } },
+                create: { studentId: st.id, ...m },
+                update: m,
+              });
+              nMaterias++;
+            }
+          }
+        },
+        { timeout: 30_000 }
       );
     }
   } catch (e) {
@@ -144,7 +211,8 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
   revalidatePath("/estudiantes");
   revalidatePath("/");
   revalidatePath("/alertas");
+  revalidatePath("/admin/usuarios");
 
-  const actualizados = datos.filter((d) => existentes.has(d.matricula)).length;
-  return { ok: true, creados: datos.length - actualizados, actualizados, errores };
+  const actualizados = aImportar.filter((d) => existentes.has(d.matricula)).length;
+  return { ok: true, creados: aImportar.length - actualizados, actualizados, materias: nMaterias, errores };
 }

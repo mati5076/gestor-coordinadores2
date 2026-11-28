@@ -1,44 +1,43 @@
 import { prisma } from "@/lib/prisma";
-import { computeRisk, fmtPct, modalidadLabel, asistenciaMinimaDe, StudentDTO, AtencionDTO } from "@/lib/logic";
+import { computeRisk, fmtPct, modalidadLabel, asistenciaMinimaDe, asistenciaEstado } from "@/lib/logic";
 import { RiskChip, EstadoBadge, initials, fmtDate, Topbar } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
 import AtencionFormModal from "@/components/AtencionFormModal";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import { requireScope, carrerasDisponibles } from "@/lib/scope";
+import { coordinadoresDeAtencion } from "@/lib/coordinadores";
 
 export const dynamic = "force-dynamic";
 
-const toDTO = (a: any): AtencionDTO => ({
-  ...a, estado: a.estado as any, fecha: a.fecha.toISOString().slice(0, 10),
-  fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-  fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, updatedAt: a.updatedAt.toISOString().slice(0, 10),
-});
-
 export default async function StudentDetailPage({ params }: { params: { id: string } }) {
-  const [studentRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findUnique({ where: { id: params.id } }),
-    prisma.atencion.findMany({ orderBy: { fecha: "desc" } }),
-  ]);
+  const scope = await requireScope();
+  // Si el estudiante es de una carrera que este coordinador no atiende, se trata como inexistente.
+  const studentRaw = await prisma.student.findFirst({ where: { id: params.id, ...scope.studentWhere }, include: withMaterias });
   if (!studentRaw) notFound();
+  const [atencionesRaw, carreras, coordinadores] = await Promise.all([
+    prisma.atencion.findMany({ where: { studentId: studentRaw.id }, orderBy: { fecha: "desc" } }),
+    carrerasDisponibles(scope),
+    coordinadoresDeAtencion(scope),
+  ]);
 
-  const student: StudentDTO = { ...studentRaw, rendimiento: studentRaw.rendimiento as any, riesgoManual: studentRaw.riesgoManual as any };
-  const allAtenciones = atencionesRaw.map(toDTO);
-  const historial = allAtenciones.filter((a) => a.studentId === student.id);
-  const risk = computeRisk(student, allAtenciones);
+  const student = toStudentDTO(studentRaw);
+  const historial = atencionesRaw.map(toAtencionDTO);
+  const risk = computeRisk(student, historial);
+  const studentOpt = { id: student.id, nombre: student.nombre, matricula: student.matricula, carrera: student.carrera };
 
   const datos: [string, string][] = [
-    ["Matrícula", student.matricula], ["Carrera", student.carrera], ["Sección", student.seccion || "—"],
+    ["Matrícula", student.matricula], ["Carrera", student.carrera],
     ["Email", student.email || "—"], ["Teléfono", student.telefono || "—"],
-    ["Tipo de materia", modalidadLabel(student.modalidad)],
-    ["Asistencia", student.modalidad === "online" ? "No aplica (online)" : `${fmtPct(student.asistencia)} (mínimo ${asistenciaMinimaDe(student)}%)`], ["Evaluaciones no rendidas", String(student.evaluacionesPerdidas)],
-    ["Rendimiento", student.rendimiento], ["Abandono", student.abandono ? "Sí" : "No"],
+    ["Materias", String(student.materias.length)], ["Abandono", student.abandono ? "Sí" : "No"],
   ];
 
   return (
     <>
       <Topbar
         title="Ficha del estudiante"
-        subtitle={`${student.matricula} · ${student.carrera}${student.seccion ? " · " + student.seccion : ""}`}
+        subtitle={`${student.matricula} · ${student.carrera}`}
         action={<Link href="/estudiantes" className="btn">← Volver a estudiantes</Link>}
       />
       <div className="content" style={{ maxWidth: 780 }}>
@@ -48,7 +47,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
             <div style={{ fontFamily: "Lexend", fontWeight: 600, fontSize: 16 }}>{student.nombre}</div>
             <div style={{ marginTop: 8 }}><RiskChip level={risk.level} /></div>
           </div>
-          <StudentFormModal existing={student} trigger={<button className="btn btn-primary">Editar datos</button>} />
+          <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-primary">Editar datos</button>} />
         </div>
 
         <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -56,10 +55,44 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
             {datos.map(([k, v]) => (
               <div key={k}>
                 <div className="muted" style={{ fontSize: 11.5 }}>{k}</div>
-                <div style={{ fontSize: 13.5, fontWeight: 500, textTransform: k === "Rendimiento" ? "capitalize" : "none" }}>{v}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 500 }}>{v}</div>
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="card" style={{ marginBottom: 16, overflowX: "auto" }}>
+          <div style={{ padding: "14px 18px 6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h3 className="section-title" style={{ margin: 0 }}>Materias ({student.materias.length})</h3>
+            <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-sm">Agregar / editar materias</button>} />
+          </div>
+          {student.materias.length === 0 ? (
+            <div className="empty-state">Este estudiante no tiene materias registradas.</div>
+          ) : (
+            <table>
+              <thead><tr><th>Materia</th><th>Tipo</th><th>Asistencia</th><th>Rendimiento</th><th>Eval. no rendidas</th></tr></thead>
+              <tbody>
+                {student.materias.map((m) => {
+                  const est = asistenciaEstado(m);
+                  return (
+                    <tr key={m.id}>
+                      <td style={{ fontWeight: 600 }}>{m.nombre}</td>
+                      <td className="muted">{modalidadLabel(m.modalidad)}</td>
+                      {est === "na" ? (
+                        <td className="muted">No aplica</td>
+                      ) : (
+                        <td style={{ fontWeight: 600, color: est === "critica" ? "var(--rojo)" : est === "baja" ? "var(--amarillo)" : undefined }}>
+                          {fmtPct(m.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>/ mín. {asistenciaMinimaDe(m)}%</span>
+                        </td>
+                      )}
+                      <td style={{ textTransform: "capitalize" }}>{m.rendimiento}</td>
+                      <td>{m.evaluacionesPerdidas}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <div className="card card-pad" style={{ marginBottom: 16, background: "#FAFAFA" }}>
@@ -71,7 +104,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <h3 className="section-title" style={{ margin: 0 }}>Historial de atenciones</h3>
-          <AtencionFormModal students={[student]} presetStudentId={student.id} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
+          <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} presetStudentId={student.id} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
         </div>
 
         {historial.length === 0 ? (
@@ -89,7 +122,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                     <b>{a.tema}</b>
                     <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                       <EstadoBadge estado={a.estado} />
-                      <AtencionFormModal students={[student]} existing={a} trigger={<button className="btn btn-sm">Editar</button>} />
+                      <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} existing={a} trigger={<button className="btn btn-sm">Editar</button>} />
                     </span>
                   </div>
                   <div className="tl-meta">{fmtDate(a.fecha)} · {a.tipo} · {a.duracionMin} min · {a.responsable}</div>

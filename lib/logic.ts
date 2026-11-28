@@ -10,21 +10,27 @@
 
 export type RiskLevel = "verde" | "amarillo" | "rojo";
 
+/** Una materia que cursa el estudiante (cada una con su propia asistencia, rendimiento y evaluaciones). */
+export type MateriaDTO = {
+  id?: string;
+  nombre: string;
+  modalidad?: string | null; // electiva | practica | semipresencial | online | otra | null
+  asistenciaMinima?: number | null; // % mínimo para aprobar la materia (null = online / sin definir)
+  asistencia: number; // porcentaje de asistencia (0–100)
+  rendimiento: "alto" | "medio" | "bajo";
+  evaluacionesPerdidas: number;
+};
+
 export type StudentDTO = {
   id: string;
   nombre: string;
   matricula: string;
   carrera: string;
-  seccion?: string | null;
   email?: string | null;
   telefono?: string | null;
-  asistencia: number; // porcentaje de asistencia (0–100)
-  modalidad?: string | null; // electiva | practica | semipresencial | online | otra | null
-  asistenciaMinima?: number | null; // % mínimo para aprobar la materia (null = online / sin definir)
-  rendimiento: "alto" | "medio" | "bajo";
-  evaluacionesPerdidas: number;
   riesgoManual: RiskLevel | null;
   abandono: boolean;
+  materias: MateriaDTO[];
 };
 
 export type AtencionDTO = {
@@ -70,10 +76,10 @@ export const MODALIDADES: { value: Modalidad; label: string; min: number | null;
 export const modalidadLabel = (m: string | null | undefined) => MODALIDADES.find((x) => x.value === m)?.label ?? "Sin definir";
 
 /** Materias online: no llevan asistencia, así que no cuenta para el riesgo ni para las alertas. */
-export const sinAsistencia = (s: Pick<StudentDTO, "modalidad">) => s.modalidad === "online";
+export const sinAsistencia = (s: Pick<MateriaDTO, "modalidad">) => s.modalidad === "online";
 
 /** % mínimo de asistencia para aprobar la materia del estudiante (null si es online). */
-export function asistenciaMinimaDe(s: Pick<StudentDTO, "modalidad" | "asistenciaMinima">): number | null {
+export function asistenciaMinimaDe(s: Pick<MateriaDTO, "modalidad" | "asistenciaMinima">): number | null {
   if (s.modalidad === "online") return null;
   return s.asistenciaMinima ?? ASISTENCIA_CRITICA;
 }
@@ -81,12 +87,19 @@ export function asistenciaMinimaDe(s: Pick<StudentDTO, "modalidad" | "asistencia
 export type AsistenciaEstado = "na" | "critica" | "baja" | "normal";
 
 /** Estado de la asistencia frente al mínimo de su materia: crítica (bajo el mínimo), baja (a menos de 10 puntos) o normal. */
-export function asistenciaEstado(s: Pick<StudentDTO, "modalidad" | "asistenciaMinima" | "asistencia">): AsistenciaEstado {
+export function asistenciaEstado(s: Pick<MateriaDTO, "modalidad" | "asistenciaMinima" | "asistencia">): AsistenciaEstado {
   const min = asistenciaMinimaDe(s);
   if (min === null) return "na";
   if (s.asistencia < min) return "critica";
   if (s.asistencia < min + ASISTENCIA_MARGEN) return "baja";
   return "normal";
+}
+
+const ASIS_ORDEN: Record<AsistenciaEstado, number> = { critica: 0, baja: 1, normal: 2, na: 3 };
+
+/** Peor estado de asistencia entre las materias de un estudiante ("na" si ninguna lleva asistencia). */
+export function peorAsistenciaEstado(materias: Pick<MateriaDTO, "modalidad" | "asistenciaMinima" | "asistencia">[]): AsistenciaEstado {
+  return materias.map(asistenciaEstado).sort((a, b) => ASIS_ORDEN[a] - ASIS_ORDEN[b])[0] ?? "na";
 }
 
 /** Muestra un porcentaje sin ceros sobrantes: 82 → "82%", 82.5 → "82,5%". */
@@ -107,30 +120,34 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
   const reasons: string[] = [];
   let score = 0;
 
-  const asisEstado = asistenciaEstado(student);
-  const asisMin = asistenciaMinimaDe(student);
-  if (asisEstado === "critica") {
-    score = Math.max(score, 2);
-    reasons.push(`Asistencia crítica (${fmtPct(student.asistencia)}, mínimo ${asisMin}%).`);
-  } else if (asisEstado === "baja") {
-    score = Math.max(score, 1);
-    reasons.push(`Asistencia baja (${fmtPct(student.asistencia)}, mínimo ${asisMin}%).`);
-  }
+  // Cada materia se evalúa por separado; el riesgo del estudiante es el de su peor materia.
+  for (const m of student.materias) {
+    const pre = m.nombre ? `${m.nombre}: ` : "";
+    const asisEstado = asistenciaEstado(m);
+    const asisMin = asistenciaMinimaDe(m);
+    if (asisEstado === "critica") {
+      score = Math.max(score, 2);
+      reasons.push(`${pre}asistencia crítica (${fmtPct(m.asistencia)}, mínimo ${asisMin}%).`);
+    } else if (asisEstado === "baja") {
+      score = Math.max(score, 1);
+      reasons.push(`${pre}asistencia baja (${fmtPct(m.asistencia)}, mínimo ${asisMin}%).`);
+    }
 
-  if (student.rendimiento === "bajo") {
-    score = Math.max(score, 2);
-    reasons.push("Bajo rendimiento académico.");
-  } else if (student.rendimiento === "medio") {
-    score = Math.max(score, 1);
-    reasons.push("Rendimiento académico medio.");
-  }
+    if (m.rendimiento === "bajo") {
+      score = Math.max(score, 2);
+      reasons.push(`${pre}bajo rendimiento académico.`);
+    } else if (m.rendimiento === "medio") {
+      score = Math.max(score, 1);
+      reasons.push(`${pre}rendimiento académico medio.`);
+    }
 
-  if (student.evaluacionesPerdidas >= 2) {
-    score = Math.max(score, 2);
-    reasons.push(`${student.evaluacionesPerdidas} evaluaciones no rendidas.`);
-  } else if (student.evaluacionesPerdidas >= 1) {
-    score = Math.max(score, 1);
-    reasons.push("1 evaluación no rendida.");
+    if (m.evaluacionesPerdidas >= 2) {
+      score = Math.max(score, 2);
+      reasons.push(`${pre}${m.evaluacionesPerdidas} evaluaciones no rendidas.`);
+    } else if (m.evaluacionesPerdidas >= 1) {
+      score = Math.max(score, 1);
+      reasons.push(`${pre}1 evaluación no rendida.`);
+    }
   }
 
   const abiertas = atenciones.filter((a) => a.studentId === student.id && a.estado !== "cerrado").length;
@@ -165,10 +182,13 @@ export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[],
   for (const s of students) {
     if (s.abandono) continue;
     const risk = computeRisk(s, atenciones).level;
-    const asisEstado = asistenciaEstado(s);
-    if (asisEstado === "critica" || asisEstado === "baja") alerts.push({ studentId: s.id, tipo: "Asistencia baja", detalle: `${fmtPct(s.asistencia)} de asistencia (mínimo ${asistenciaMinimaDe(s)}%).`, risk, ic: "📅" });
-    if (s.rendimiento === "bajo") alerts.push({ studentId: s.id, tipo: "Bajo rendimiento académico", detalle: "Rendimiento clasificado como bajo.", risk, ic: "📉" });
-    if (s.evaluacionesPerdidas >= 1) alerts.push({ studentId: s.id, tipo: "Evaluaciones no rendidas", detalle: `${s.evaluacionesPerdidas} evaluación(es) no rendida(s).`, risk, ic: "📝" });
+    for (const m of s.materias) {
+      const pre = m.nombre ? `${m.nombre}: ` : "";
+      const asisEstado = asistenciaEstado(m);
+      if (asisEstado === "critica" || asisEstado === "baja") alerts.push({ studentId: s.id, tipo: "Asistencia baja", detalle: `${pre}${fmtPct(m.asistencia)} de asistencia (mínimo ${asistenciaMinimaDe(m)}%).`, risk, ic: "📅" });
+      if (m.rendimiento === "bajo") alerts.push({ studentId: s.id, tipo: "Bajo rendimiento académico", detalle: `${pre}rendimiento clasificado como bajo.`, risk, ic: "📉" });
+      if (m.evaluacionesPerdidas >= 1) alerts.push({ studentId: s.id, tipo: "Evaluaciones no rendidas", detalle: `${pre}${m.evaluacionesPerdidas} evaluación(es) no rendida(s).`, risk, ic: "📝" });
+    }
   }
 
   for (const a of atenciones) {
@@ -301,3 +321,16 @@ export function computeKPIs(students: StudentDTO[], atenciones: AtencionDTO[]): 
 
 export const TIPOS_ATENCION = ["Académica", "Financiera", "Personal", "Psicosocial", "Otra"] as const;
 export const AREAS_DERIVACION = ["Apoyo académico", "Área psicosocial", "Financiamiento / Aranceles", "Otra"] as const;
+
+/** Coordinador que puede figurar como responsable de una atención (ver lib/coordinadores.ts). */
+export type CoordinadorOpt = {
+  nombre: string;
+  /** Carreras que tiene asignadas. */
+  carreras: string[];
+  /** true = puede atender todas las carreras (cuenta administradora). */
+  todas: boolean;
+};
+
+/** Nombres de los coordinadores que pueden atender a un estudiante de la carrera dada. */
+export const coordinadoresDeCarrera = (coordinadores: CoordinadorOpt[], carrera: string | undefined | null): string[] =>
+  coordinadores.filter((c) => c.todas || (!!carrera && c.carreras.includes(carrera))).map((c) => c.nombre);

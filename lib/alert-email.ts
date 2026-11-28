@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getHighRiskStudents, RiskyStudent } from "@/lib/risk-alerts";
 import { isSmtpConfigured, sendMail } from "@/lib/mailer";
+import { getScopeForUser } from "@/lib/scope";
 
 export type SendResult = { ok: boolean; sent: number; message: string };
 
@@ -44,10 +45,12 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
   if (!isSmtpConfigured()) return { ok: false, sent: 0, message: "SMTP no configurado en el servidor (.env)." };
 
   // Si ese correo pertenece a una cuenta deshabilitada, no se le envían avisos.
-  const cuenta = await prisma.user.findUnique({ where: { email: settings.coordinatorEmail.toLowerCase() }, select: { habilitado: true } });
+  const cuenta = await prisma.user.findUnique({ where: { email: settings.coordinatorEmail.toLowerCase() }, select: { id: true, nombre: true, email: true, habilitado: true } });
   if (cuenta && !cuenta.habilitado) return { ok: true, sent: 0, message: "El correo del coordinador pertenece a una cuenta deshabilitada." };
 
-  const risky = await getHighRiskStudents();
+  // Si ese correo es de un coordinador con cuenta, solo se le avisa de los alumnos de SUS carreras.
+  // (Un correo sin cuenta, o el del administrador, recibe todos.)
+  const risky = await getHighRiskStudents(cuenta ? await getScopeForUser(cuenta) : undefined);
   const log = await prisma.alertEmailLog.findMany();
   const logMap = new Map(log.map((l) => [l.studentId, l.nivel]));
 
@@ -91,7 +94,7 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
  * así dos pestañas abiertas a la vez no mandan el correo dos veces. Al iniciar sesión ese campo
  * se pone en null, por lo que cada inicio de sesión dispara un correo.
  */
-export async function sendRiskSummaryToUser(user: { id: string; email: string }, opts: { throttleMinutes?: number } = {}): Promise<SendResult> {
+export async function sendRiskSummaryToUser(user: { id: string; email: string; nombre: string }, opts: { throttleMinutes?: number } = {}): Promise<SendResult> {
   if (!isSmtpConfigured()) return { ok: false, sent: 0, message: "SMTP no configurado en el servidor (.env)." };
 
   const now = new Date();
@@ -104,7 +107,7 @@ export async function sendRiskSummaryToUser(user: { id: string; email: string },
 
   const release = () => prisma.user.update({ where: { id: user.id }, data: { lastRiskEmailAt: null } }).catch(() => {});
 
-  const risky = await getHighRiskStudents();
+  const risky = await getHighRiskStudents(await getScopeForUser(user));
   if (risky.length === 0) {
     await release();
     return { ok: true, sent: 0, message: "No hay estudiantes en riesgo." };

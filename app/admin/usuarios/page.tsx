@@ -10,10 +10,15 @@ export const dynamic = "force-dynamic";
 export default async function AdminUsuariosPage() {
   if (!(await getAdminSession())) redirect("/");
 
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
+  const [users, carreras, studentCounts] = await Promise.all([
+    prisma.user.findMany({ orderBy: { createdAt: "asc" }, include: { carreras: { select: { id: true } } } }),
+    prisma.carrera.findMany({ orderBy: { nombre: "asc" } }),
+    prisma.student.groupBy({ by: ["carrera"], _count: { _all: true } }),
+  ]);
+  const nPorCarrera = new Map(studentCounts.map((g) => [g.carrera, g._count._all]));
   return (
     <>
-      <Topbar title="Administración" subtitle="Crea cuentas de coordinadores y habilita o deshabilita correos." />
+      <Topbar title="Administración" subtitle="Configura las carreras, asigna a cada coordinador las que puede atender y administra sus cuentas." />
       <div className="content" style={{ maxWidth: 860 }}>
         <AdminUsers
           users={users.map((u) => ({
@@ -23,7 +28,9 @@ export default async function AdminUsuariosPage() {
             createdAt: u.createdAt.toISOString().slice(0, 10),
             isAdmin: isAdminEmail(u.email),
             habilitado: u.habilitado,
+            carreraIds: u.carreras.map((c) => c.id),
           }))}
+          carreras={carreras.map((c) => ({ id: c.id, nombre: c.nombre, estudiantes: nPorCarrera.get(c.nombre) ?? 0 }))}
         />
       </div>
     </>

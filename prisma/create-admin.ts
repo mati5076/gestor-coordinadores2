@@ -8,7 +8,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
-import { ADMIN_EMAIL, MIN_PASSWORD_LENGTH } from "../lib/auth";
+import { ADMIN_EMAILS, MIN_PASSWORD_LENGTH } from "../lib/auth";
+const ADMIN_EMAIL = ADMIN_EMAILS[0];
 
 const prisma = new PrismaClient();
 

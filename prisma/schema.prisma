@@ -34,6 +34,20 @@ model User {
 
   // Último correo-resumen de alumnos en riesgo enviado a este usuario al ingresar.
   lastRiskEmailAt DateTime?
+
+  // Carreras que este coordinador puede atender (las asigna el administrador).
+  // Un coordinador solo ve a los estudiantes de esas carreras; el administrador ve todas.
+  carreras Carrera[]
+}
+
+// Catálogo de carreras (lo administra el administrador en /admin/usuarios).
+// Alimenta la lista desplegable de carrera al crear/editar estudiantes y la asignación a coordinadores.
+// Student.carrera guarda el nombre de la carrera (texto), por eso el nombre no se puede cambiar una vez creada.
+model Carrera {
+  id            String   @id @default(cuid())
+  nombre        String   @unique
+  createdAt     DateTime @default(now())
+  coordinadores User[]
 }
 
 model Student {
@@ -41,22 +55,46 @@ model Student {
   nombre               String
   matricula            String   @unique
   carrera              String
-  seccion              String?
   email                String?
   telefono             String?
-  asistencia           Float    @default(100) // porcentaje de asistencia, 0–100
-  // Tipo de materia: define con cuánta asistencia se aprueba (ver MODALIDADES en lib/logic.ts).
-  // electiva (50 %) | practica (60 %) | semipresencial (70 %) | online (sin asistencia) | otra (mínimo a mano) | null (sin definir)
-  modalidad            String?
-  asistenciaMinima     Float?   // % mínimo para aprobar la materia; null en online / sin definir
-  rendimiento          String   @default("medio") // alto | medio | bajo
-  evaluacionesPerdidas Int      @default(0)
   riesgoManual         String?  // verde | amarillo | rojo | null (automático)
   abandono             Boolean  @default(false)
   createdAt            DateTime @default(now())
 
+  // Un estudiante puede cursar varias materias (6 o más); cada una lleva su propia asistencia,
+  // rendimiento y evaluaciones. El riesgo del estudiante es el peor de todas sus materias.
+  materias     Materia[]
   atenciones   Atencion[]
   derivaciones Derivacion[]
+
+  // ── Columnas antiguas (cuando el estudiante tenía una sola materia). Ya no se usan:
+  // los datos pasaron a "Materia" con prisma/migrate-materias.sql. Se conservan solo para
+  // que `prisma db push` no borre datos; se pueden eliminar cuando verifiques la migración.
+  seccion              String?
+  asistencia           Float    @default(100)
+  modalidad            String?
+  asistenciaMinima     Float?
+  rendimiento          String   @default("medio")
+  evaluacionesPerdidas Int      @default(0)
+}
+
+// Materia que cursa un estudiante.
+model Materia {
+  id                   String   @id @default(cuid())
+  studentId            String
+  student              Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  nombre               String   // ej. "Cálculo II" o "Cálculo II – Sección A"
+  // Tipo de materia: define con cuánta asistencia se aprueba (ver MODALIDADES en lib/logic.ts).
+  // electiva (50 %) | practica (60 %) | semipresencial (70 %) | online (sin asistencia) | otra (mínimo a mano) | null (sin definir)
+  modalidad            String?
+  asistenciaMinima     Float?   // % mínimo para aprobar la materia; null en online / sin definir
+  asistencia           Float    @default(100) // porcentaje de asistencia, 0–100
+  rendimiento          String   @default("medio") // alto | medio | bajo
+  evaluacionesPerdidas Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  @@unique([studentId, nombre])
+  @@index([studentId])
 }
 
 model Atencion {

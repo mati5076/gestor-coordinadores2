@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { RISK_LABEL, RiskLevel, modalidadLabel } from "@/lib/logic";
+import { RISK_LABEL, RiskLevel, MateriaDTO, modalidadLabel } from "@/lib/logic";
 import type { SheetSpec } from "@/lib/xlsx";
 
 export type StudentRow = {
@@ -8,16 +8,11 @@ export type StudentRow = {
   nombre: string;
   matricula: string;
   carrera: string;
-  seccion: string | null;
   email: string | null;
   telefono: string | null;
-  asistencia: number;
-  modalidad: string | null;
-  asistenciaMinima: number | null;
-  rendimiento: string;
-  evaluacionesPerdidas: number;
   riesgoManual: string | null;
   abandono: boolean;
+  materias: MateriaDTO[];
   /** Nivel de riesgo ya calculado (manual o automático) */
   riesgo: RiskLevel;
   nAtenciones: number;
@@ -43,7 +38,11 @@ const ESTADO: Record<string, string> = { abierto: "Abierto", seguimiento: "En se
 const RENDIMIENTO: Record<string, string> = { alto: "Alto", medio: "Medio", bajo: "Bajo" };
 
 // Mismas columnas que la plantilla de importación: lo exportado se puede volver a importar tal cual.
-const CSV_HEAD = ["nombre", "matricula", "carrera", "seccion", "modalidad", "asistenciaMinima", "email", "telefono", "asistencia", "rendimiento", "evaluacionesPerdidas", "riesgo", "abandono"];
+// Una fila por materia: un estudiante con 6 materias aparece en 6 filas (mismos datos personales, distinta materia).
+const CSV_HEAD = ["nombre", "matricula", "carrera", "materia", "modalidad", "asistenciaMinima", "email", "telefono", "asistencia", "rendimiento", "evaluacionesPerdidas", "riesgo", "abandono"];
+
+/** Una fila por materia; si el estudiante no tiene materias, una fila con los datos de materia vacíos. */
+const porMateria = (s: StudentRow): (MateriaDTO | null)[] => (s.materias.length ? s.materias : [null]);
 
 const cell = (v: unknown) => {
   const s = String(v ?? "");
@@ -102,9 +101,11 @@ export default function StudentExport({ students, atenciones }: { students: Stud
   function exportCSV() {
     setOpen(false);
     const lines = [CSV_HEAD.join(",")].concat(
-      students.map((s) =>
-        [s.nombre, s.matricula, s.carrera, s.seccion ?? "", s.modalidad ?? "", s.asistenciaMinima ?? "", s.email ?? "", s.telefono ?? "", s.asistencia, s.rendimiento,
-          s.evaluacionesPerdidas, s.riesgoManual ?? "", s.abandono ? "si" : "no"].map(cell).join(",")
+      students.flatMap((s) =>
+        porMateria(s).map((m) =>
+          [s.nombre, s.matricula, s.carrera, m?.nombre ?? "", m?.modalidad ?? "", m?.asistenciaMinima ?? "", s.email ?? "", s.telefono ?? "",
+            m ? (m.modalidad === "online" ? "" : m.asistencia) : "", m?.rendimiento ?? "", m?.evaluacionesPerdidas ?? "", s.riesgoManual ?? "", s.abandono ? "si" : "no"].map(cell).join(",")
+        )
       )
     );
     download(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `estudiantes-${stamp()}.csv`);
@@ -120,19 +121,23 @@ export default function StudentExport({ students, atenciones }: { students: Stud
 
       const hojas: SheetSpec[] = [
         {
-          name: "Estudiantes",
+          name: "Estudiantes y materias",
           columns: [
-            { header: "Nombre", width: 30 }, { header: "Matrícula", width: 14 }, { header: "Carrera", width: 30 }, { header: "Sección", width: 22 },
+            { header: "Nombre", width: 30 }, { header: "Matrícula", width: 14 }, { header: "Carrera", width: 30 }, { header: "Materia", width: 28 },
             { header: "Tipo de materia", width: 22 }, { header: "Asistencia mínima (%)", width: 21, type: "pct" },
             { header: "Email", width: 28 }, { header: "Teléfono", width: 16 }, { header: "Asistencia (%)", width: 15, type: "pct" },
             { header: "Rendimiento", width: 13 }, { header: "Evaluaciones no rendidas", width: 24, type: "int" }, { header: "Riesgo", width: 14 },
             { header: "Abandono", width: 11 }, { header: "Atenciones", width: 12, type: "int" }, { header: "Última atención", width: 16, type: "date" },
           ],
-          rows: students.map((s) => [
-            s.nombre, s.matricula, s.carrera, s.seccion, modalidadLabel(s.modalidad), s.asistenciaMinima, s.email, s.telefono, s.modalidad === "online" ? null : s.asistencia,
-            RENDIMIENTO[s.rendimiento] ?? s.rendimiento, s.evaluacionesPerdidas, RISK_LABEL[s.riesgo], s.abandono ? "Sí" : "No",
-            s.nAtenciones, s.ultimaAtencion,
-          ]),
+          // Una fila por materia (el riesgo, las atenciones y los datos personales se repiten en cada una).
+          rows: students.flatMap((s) =>
+            porMateria(s).map((m) => [
+              s.nombre, s.matricula, s.carrera, m?.nombre ?? null, m ? modalidadLabel(m.modalidad) : null, m?.asistenciaMinima ?? null, s.email, s.telefono,
+              m && m.modalidad !== "online" ? m.asistencia : null,
+              m ? RENDIMIENTO[m.rendimiento] ?? m.rendimiento : null, m ? m.evaluacionesPerdidas : null, RISK_LABEL[s.riesgo], s.abandono ? "Sí" : "No",
+              s.nAtenciones, s.ultimaAtencion,
+            ])
+          ),
         },
       ];
 

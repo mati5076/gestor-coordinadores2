@@ -80,3 +80,61 @@ export async function setUserEnabledAction(userId: string, habilitado: boolean):
       : `${user.email} quedó deshabilitado: no puede iniciar sesión ni recibir correos de la página.`,
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Carreras (catálogo) y asignación de carreras a coordinadores
+// ─────────────────────────────────────────────────────────────────────────────
+
+const revalidarCarreras = () => {
+  revalidatePath("/admin/usuarios");
+  revalidatePath("/estudiantes");
+  revalidatePath("/atenciones");
+  revalidatePath("/");
+  revalidatePath("/alertas");
+};
+
+/** Agrega una carrera al catálogo (aparece en la lista desplegable de estudiantes y se puede asignar a coordinadores). */
+export async function createCarreraAction(_prev: CrearState, formData: FormData): Promise<CrearState> {
+  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const nombre = String(formData.get("nombre") || "").replace(/\s+/g, " ").trim();
+  if (!nombre) return { ok: false, message: "Escribe el nombre de la carrera." };
+  if (nombre.length > 120) return { ok: false, message: "El nombre es demasiado largo (máx. 120 caracteres)." };
+
+  const existe = (await prisma.carrera.findMany({ select: { nombre: true } })).some((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
+  if (existe) return { ok: false, message: `La carrera "${nombre}" ya existe.` };
+
+  await prisma.carrera.create({ data: { nombre } });
+  revalidarCarreras();
+  return { ok: true, message: `Carrera "${nombre}" agregada.` };
+}
+
+/** Elimina una carrera del catálogo. No se puede si hay estudiantes en ella (se perderían de la vista de los coordinadores). */
+export async function deleteCarreraAction(carreraId: string): Promise<CrearState> {
+  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const carrera = await prisma.carrera.findUnique({ where: { id: carreraId } });
+  if (!carrera) return { ok: false, message: "Carrera no encontrada." };
+  const n = await prisma.student.count({ where: { carrera: carrera.nombre } });
+  if (n > 0) return { ok: false, message: `No se puede eliminar "${carrera.nombre}": tiene ${n} estudiante${n === 1 ? "" : "s"}. Cámbialos de carrera primero.` };
+  await prisma.carrera.delete({ where: { id: carreraId } });
+  revalidarCarreras();
+  return { ok: true, message: `Carrera "${carrera.nombre}" eliminada.` };
+}
+
+/** Define qué carreras puede atender un coordinador (reemplaza su lista completa). */
+export async function setCoordinatorCarrerasAction(userId: string, carreraIds: string[]): Promise<CrearState> {
+  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { ok: false, message: "Usuario no encontrado." };
+  if (isAdminEmail(user.email)) return { ok: false, message: "La cuenta administradora ya ve todas las carreras." };
+
+  // Solo se aceptan ids que existan en el catálogo.
+  const validas = await prisma.carrera.findMany({ where: { id: { in: carreraIds } }, select: { id: true, nombre: true }, orderBy: { nombre: "asc" } });
+  await prisma.user.update({ where: { id: userId }, data: { carreras: { set: validas.map((c) => ({ id: c.id })) } } });
+  revalidarCarreras();
+  return {
+    ok: true,
+    message: validas.length
+      ? `${user.nombre} ahora atiende: ${validas.map((c) => c.nombre).join(", ")}.`
+      : `${user.nombre} quedó sin carreras asignadas: no verá estudiantes hasta que le asignes alguna.`,
+  };
+}

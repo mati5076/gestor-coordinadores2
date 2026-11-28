@@ -150,7 +150,7 @@ tr:last-child td{border-bottom:none}
 .dropzone-icon{width:42px;height:42px;border-radius:50%;background:var(--primary-tint);color:var(--primary);display:flex;align-items:center;justify-content:center}
 .dropzone b{font-size:13.5px}
 .dropzone span{font-size:12.5px;color:var(--ink-soft)}
-.import-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+.import-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px;margin-top:4px}
 .import-stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#FAFAFA}
 .import-stat b{display:block;font-family:'Lexend';font-size:22px;line-height:1.1}
 .import-stat span{font-size:11.5px;color:var(--ink-soft);font-weight:600}
@@ -296,3 +296,31 @@ tr:last-child td{border-bottom:none}
 .timer-result{font-size:13px;color:#1E7A32}
 .timer-link{border:none;background:transparent;color:var(--primary-dark);font-size:12.5px;font-weight:600;padding:0;text-decoration:underline;cursor:pointer}
 @keyframes timer-pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── Paneles desplegables (Administración) ─────────────────────────────── */
+.acc{padding:0}
+.acc>summary,.coord-row>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}
+.acc>summary::-webkit-details-marker,.coord-row>summary::-webkit-details-marker{display:none}
+.acc>summary{padding:16px 20px}
+.acc>summary::before,.coord-row>summary::before{content:"▸";color:var(--ink-soft);font-size:12px;transition:transform .15s;flex:none}
+.acc[open]>summary::before,.coord-row[open]>summary::before{transform:rotate(90deg)}
+.acc-title{font-family:Lexend,sans-serif;font-size:15px;font-weight:600}
+.acc-sub{display:block;font-size:12.5px;color:var(--ink-soft);margin-top:2px}
+.acc-body{padding:0 20px 20px}
+.coord-list{display:flex;flex-direction:column;gap:8px}
+.coord-row{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.coord-row>summary{padding:11px 14px;font-size:13.5px}
+.coord-summary{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coord-body{padding:4px 14px 14px;border-top:1px solid var(--line);padding-top:12px}
+.check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
+.chip-list{display:flex;flex-wrap:wrap;gap:8px}
+.carrera-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#FAFAFA;border-radius:999px;padding:5px 6px 5px 12px;font-size:13px}
+.chip-x{border:0;background:transparent;color:var(--ink-soft);cursor:pointer;width:20px;height:20px;border-radius:50%;line-height:1;font-size:11px}
+.chip-x:hover{background:#FDECEC;color:#B3261E}
+
+/* ── Materias dentro de la ficha del estudiante ────────────────────────── */
+.materia-card{border:1px solid var(--line);border-radius:10px;padding:12px 12px 2px;margin-bottom:10px;background:#FCFCFC}
+.materia-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+.materia-list{display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.materia-list .m-line{display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+.materia-list .m-name{max-width:170px;overflow:hidden;text-overflow:ellipsis;font-weight:500}

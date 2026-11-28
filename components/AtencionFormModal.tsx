@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { createAtencion, updateAtencion, deleteAtencion } from "@/app/atenciones/actions";
 import { useRouter } from "next/navigation";
-import { TIPOS_ATENCION, AtencionDTO } from "@/lib/logic";
+import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
 import AtencionTimer, { TimerStatus, clearAtencionTimer } from "./AtencionTimer";
 
-type StudentOpt = { id: string; nombre: string; matricula: string };
+type StudentOpt = { id: string; nombre: string; matricula: string; carrera: string };
 
 export default function AtencionFormModal({
-  students, existing, presetStudentId, trigger,
-}: { students: StudentOpt[]; existing?: AtencionDTO; presetStudentId?: string; trigger?: React.ReactNode }) {
+  students, coordinadores, sessionNombre, existing, presetStudentId, trigger,
+}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; existing?: AtencionDTO; presetStudentId?: string; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const isEdit = !!existing;
@@ -19,23 +19,43 @@ export default function AtencionFormModal({
   const [timerStatus, setTimerStatus] = useState<TimerStatus>("idle");
   const useTimer = !isEdit && !manual;
   const canSubmit = !useTimer || timerStatus === "stopped";
+  const [error, setError] = useState("");
+
+  // El responsable es una lista desplegable con los coordinadores que atienden la carrera del estudiante elegido.
+  const [studentId, setStudentId] = useState(existing?.studentId ?? presetStudentId ?? "");
+  const [resp, setResp] = useState(existing?.responsable ?? "");
+  const carrera = students.find((s) => s.id === studentId)?.carrera;
+  const eligibles = coordinadoresDeCarrera(coordinadores, carrera);
+  // Una atención antigua puede tener un responsable escrito a mano que ya no está en la lista: se conserva como opción.
+  const opciones = existing?.responsable && !eligibles.includes(existing.responsable) ? [existing.responsable, ...eligibles] : eligibles;
+  // Al crear, si no se eligió a nadie, queda seleccionado quien tiene la sesión abierta (si atiende esa carrera).
+  const respValue = opciones.includes(resp) ? resp : !existing && eligibles.includes(sessionNombre) ? sessionNombre : "";
+
+  function abrir() { setError(""); setOpen(true); }
 
   async function handleSubmit(formData: FormData) {
-    if (isEdit) await updateAtencion(existing!.id, formData);
-    else { await createAtencion(formData); clearAtencionTimer(); }
-    setOpen(false);
-    router.refresh();
+    setError("");
+    try {
+      const r = isEdit ? await updateAtencion(existing!.id, formData) : await createAtencion(formData);
+      if (!r.ok) { setError(r.message ?? "No se pudo guardar."); return; }
+      if (!isEdit) clearAtencionTimer();
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
+    }
   }
   async function handleDelete() {
     if (!existing || !confirm("¿Eliminar esta atención?")) return;
-    await deleteAtencion(existing.id);
+    const r = await deleteAtencion(existing.id);
+    if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
     setOpen(false);
     router.refresh();
   }
 
   return (
     <>
-      <span onClick={() => setOpen(true)}>{trigger ?? <button className="btn btn-primary">+ Nueva atención</button>}</span>
+      <span onClick={abrir}>{trigger ?? <button className="btn btn-primary">+ Nueva atención</button>}</span>
       {open && (
         <div className="overlay" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
           <div className="modal-box">
@@ -47,14 +67,20 @@ export default function AtencionFormModal({
               <form action={handleSubmit}>
                 <div className="field">
                   <label>Estudiante *</label>
-                  <select required name="studentId" defaultValue={existing?.studentId ?? presetStudentId ?? ""}>
+                  <select required name="studentId" value={studentId} onChange={(e) => setStudentId(e.target.value)}>
                     {!existing && !presetStudentId && <option value="">Selecciona un estudiante</option>}
                     {students.map((s) => <option key={s.id} value={s.id}>{s.nombre} — {s.matricula}</option>)}
                   </select>
                 </div>
                 <div className="field-row">
                   <div className="field"><label>Fecha *</label><input required type="date" name="fecha" defaultValue={existing?.fecha ?? new Date().toISOString().slice(0, 10)} /></div>
-                  <div className="field"><label>Responsable *</label><input required name="responsable" defaultValue={existing?.responsable} /></div>
+                  <div className="field">
+                    <label>Responsable *</label>
+                    <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentId}>
+                      <option value="">{!studentId ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
+                      {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </div>
                 </div>
                 <div className="field">
                   <label>Tipo de atención *</label>
@@ -100,6 +126,7 @@ export default function AtencionFormModal({
                     <label htmlFor="scChk">El seguimiento comprometido se cumplió</label>
                   </div>
                 )}
+                {error && <div className="notice notice-err">{error}</div>}
                 <div className="form-actions">
                   {isEdit && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar</button>}
                   <div style={{ flex: 1 }} />

@@ -1,23 +1,25 @@
 import { prisma } from "@/lib/prisma";
-import { AtencionDTO } from "@/lib/logic";
+import { requireScope } from "@/lib/scope";
+import { coordinadoresDeAtencion } from "@/lib/coordinadores";
+import { toAtencionDTO } from "@/lib/data";
 import { EstadoBadge, fmtDate, Topbar } from "@/components/ui";
 import AtencionFormModal from "@/components/AtencionFormModal";
 
+export const dynamic = "force-dynamic";
+
 export default async function AtencionesPage() {
-  const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany({ orderBy: { nombre: "asc" } }),
-    prisma.atencion.findMany({ orderBy: { fecha: "desc" } }),
+  const scope = await requireScope();
+  const [studentsRaw, atencionesRaw, coordinadores] = await Promise.all([
+    prisma.student.findMany({ where: scope.studentWhere, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, matricula: true, carrera: true } }),
+    prisma.atencion.findMany({ where: scope.atencionWhere, orderBy: { fecha: "desc" } }),
+    coordinadoresDeAtencion(scope),
   ]);
-  const atenciones: AtencionDTO[] = atencionesRaw.map((a) => ({
-    ...a, estado: a.estado as any, fecha: a.fecha.toISOString().slice(0, 10),
-    fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, updatedAt: a.updatedAt.toISOString().slice(0, 10),
-  }));
+  const atenciones = atencionesRaw.map(toAtencionDTO);
 
   return (
     <>
       <Topbar title="Atenciones" subtitle="Historial estructurado de cada atención realizada."
-        action={<AtencionFormModal students={studentsRaw} />} />
+        action={<AtencionFormModal students={studentsRaw} coordinadores={coordinadores} sessionNombre={scope.nombre} />} />
       <div className="content">
         <div className="card">
           {atenciones.length === 0 ? (

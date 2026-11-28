@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { computeRisk, StudentDTO, AtencionDTO } from "@/lib/logic";
+import { computeRisk } from "@/lib/logic";
+import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import type { Scope } from "@/lib/scope";
 
 export type RiskyStudent = { id: string; nombre: string; nivel: "amarillo" | "rojo"; carrera: string; matricula: string };
 
@@ -8,26 +10,18 @@ export type RiskyStudent = { id: string; nombre: string; nivel: "amarillo" | "ro
  * — el mismo criterio "riesgo != verde" que ya usa el resto de la app
  * (ver KPI "Estudiantes en riesgo" en el panel general).
  * Se usa para la alerta emergente global (ver components/RiskAlertToasts.tsx).
+ *
+ * Si se pasa `scope`, solo se consideran los estudiantes de las carreras de ese usuario;
+ * sin `scope` (p. ej. el correo del cron) se consideran todos.
  */
-export async function getHighRiskStudents(): Promise<RiskyStudent[]> {
+export async function getHighRiskStudents(scope?: Pick<Scope, "studentWhere" | "atencionWhere">): Promise<RiskyStudent[]> {
   const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany(),
-    prisma.atencion.findMany(),
+    prisma.student.findMany({ where: scope?.studentWhere, include: withMaterias }),
+    prisma.atencion.findMany({ where: scope?.atencionWhere }),
   ]);
 
-  const students: StudentDTO[] = studentsRaw.map((s) => ({
-    ...s,
-    rendimiento: s.rendimiento as StudentDTO["rendimiento"],
-    riesgoManual: s.riesgoManual as StudentDTO["riesgoManual"],
-  }));
-  const atenciones: AtencionDTO[] = atencionesRaw.map((a) => ({
-    ...a,
-    estado: a.estado as AtencionDTO["estado"],
-    fecha: a.fecha.toISOString().slice(0, 10),
-    fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null,
-    updatedAt: a.updatedAt.toISOString().slice(0, 10),
-  }));
+  const students = studentsRaw.map(toStudentDTO);
+  const atenciones = atencionesRaw.map(toAtencionDTO);
 
   const out: RiskyStudent[] = [];
   for (const s of students) {

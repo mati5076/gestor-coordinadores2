@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { computeKPIs, computeAlerts, StudentDTO, AtencionDTO } from "@/lib/logic";
+import { computeKPIs, computeAlerts } from "@/lib/logic";
+import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import { requireScope } from "@/lib/scope";
 import { Topbar, RiskChip } from "@/components/ui";
 import { TipoDuracionChart, EstadoCasosChart } from "@/components/DashboardCharts";
 import Link from "next/link";
@@ -7,25 +9,15 @@ import Link from "next/link";
 // Server Component: los datos se leen directamente de la base de datos en el
 // servidor con Prisma, sin necesidad de exponer una API REST intermedia.
 export default async function DashboardPage() {
+  const scope = await requireScope();
   const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany(),
-    prisma.atencion.findMany(),
+    prisma.student.findMany({ where: scope.studentWhere, include: withMaterias }),
+    prisma.atencion.findMany({ where: scope.atencionWhere }),
   ]);
 
   // Normalizamos fechas a "YYYY-MM-DD" para que coincidan con lib/logic.ts
-  const students: StudentDTO[] = studentsRaw.map((s) => ({
-    ...s,
-    rendimiento: s.rendimiento as StudentDTO["rendimiento"],
-    riesgoManual: s.riesgoManual as StudentDTO["riesgoManual"],
-  }));
-  const atenciones: AtencionDTO[] = atencionesRaw.map((a) => ({
-    ...a,
-    estado: a.estado as AtencionDTO["estado"],
-    fecha: a.fecha.toISOString().slice(0, 10),
-    fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null,
-    updatedAt: a.updatedAt.toISOString().slice(0, 10),
-  }));
+  const students = studentsRaw.map(toStudentDTO);
+  const atenciones = atencionesRaw.map(toAtencionDTO);
 
   const k = computeKPIs(students, atenciones);
   const alerts = computeAlerts(students, atenciones);
