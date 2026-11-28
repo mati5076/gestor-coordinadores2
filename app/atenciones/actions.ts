@@ -31,8 +31,9 @@ export async function createAtencion(formData: FormData): Promise<AtencionAction
   const scope = await requireScope();
   const studentId = String(formData.get("studentId"));
   await assertStudentAccess(scope, studentId);
-  const responsable = String(formData.get("responsable") || "").trim();
-  const err = await validarResponsable(scope, studentId, responsable);
+  // Un coordinador siempre queda como responsable de lo que registra (no se confía en lo que envíe el navegador).
+  const responsable = scope.isAdmin ? String(formData.get("responsable") || "").trim() : scope.nombre;
+  const err = scope.isAdmin ? await validarResponsable(scope, studentId, responsable) : null;
   if (err) return { ok: false, message: err };
 
   const estado = String(formData.get("estado"));
@@ -61,8 +62,9 @@ export async function updateAtencion(id: string, formData: FormData): Promise<At
   const current = await prisma.atencion.findUnique({ where: { id } });
   if (!current) return { ok: false, message: "La atención ya no existe." };
   await assertStudentAccess(scope, current.studentId);
-  const responsable = String(formData.get("responsable") || "").trim();
-  const err = await validarResponsable(scope, current.studentId, responsable, current.responsable);
+  // Un coordinador no puede reasignar la atención a otra persona: se conserva el responsable actual.
+  const responsable = scope.isAdmin ? String(formData.get("responsable") || "").trim() : current.responsable;
+  const err = scope.isAdmin ? await validarResponsable(scope, current.studentId, responsable, current.responsable) : null;
   if (err) return { ok: false, message: err };
 
   const estado = String(formData.get("estado"));

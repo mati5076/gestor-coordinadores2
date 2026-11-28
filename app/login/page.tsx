@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { loginAction, requestPasswordResetAction } from "./actions";
 
@@ -23,6 +24,11 @@ function ResetButton() {
 export default function LoginPage({ searchParams }: { searchParams?: { deshabilitada?: string } }) {
   const [state, formAction] = useFormState(loginAction, undefined);
   const [resetState, resetAction] = useFormState(requestPasswordResetAction, undefined);
+
+  // Al llegar al login se olvidan las alertas ya cerradas: en el próximo inicio de sesión vuelven a salir.
+  useEffect(() => {
+    try { sessionStorage.removeItem("risk-alerts-dismissed"); } catch {}
+  }, []);
 
   return (
     <div className="auth-screen">

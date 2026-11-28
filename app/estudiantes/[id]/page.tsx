@@ -104,7 +104,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <h3 className="section-title" style={{ margin: 0 }}>Historial de atenciones</h3>
-          <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} presetStudentId={student.id} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
+          <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} presetStudentId={student.id} trigger={<button className="btn btn-primary">+ Nueva atención</button>} />
         </div>
 
         {historial.length === 0 ? (
@@ -122,7 +122,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                     <b>{a.tema}</b>
                     <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                       <EstadoBadge estado={a.estado} />
-                      <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} existing={a} trigger={<button className="btn btn-sm">Editar</button>} />
+                      <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} existing={a} trigger={<button className="btn btn-sm">Editar</button>} />
                     </span>
                   </div>
                   <div className="tl-meta">{fmtDate(a.fecha)} · {a.tipo} · {a.duracionMin} min · {a.responsable}</div>

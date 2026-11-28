@@ -63,7 +63,7 @@ export default async function AlertasPage() {
           </div>
         </div>
 
-        <AlertList groups={groups} coordinadores={coordinadores} sessionNombre={scope.nombre} />
+        <AlertList groups={groups} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} />
       </div>
     </>
   );

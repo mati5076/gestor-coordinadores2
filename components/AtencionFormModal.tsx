@@ -8,8 +8,8 @@ import AtencionTimer, { TimerStatus, clearAtencionTimer } from "./AtencionTimer"
 type StudentOpt = { id: string; nombre: string; matricula: string; carrera: string };
 
 export default function AtencionFormModal({
-  students, coordinadores, sessionNombre, existing, presetStudentId, trigger,
-}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; existing?: AtencionDTO; presetStudentId?: string; trigger?: React.ReactNode }) {
+  students, coordinadores, sessionNombre, isAdmin, existing, presetStudentId, trigger,
+}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentId?: string; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const isEdit = !!existing;
@@ -30,6 +30,10 @@ export default function AtencionFormModal({
   const opciones = existing?.responsable && !eligibles.includes(existing.responsable) ? [existing.responsable, ...eligibles] : eligibles;
   // Al crear, si no se eligió a nadie, queda seleccionado quien tiene la sesión abierta (si atiende esa carrera).
   const respValue = opciones.includes(resp) ? resp : !existing && eligibles.includes(sessionNombre) ? sessionNombre : "";
+
+  // Un coordinador no elige responsable: al crear es siempre quien tiene la sesión iniciada;
+  // al editar se conserva el responsable que la atención ya tenía. Solo el administrador puede elegir.
+  const responsableFijo = existing?.responsable ?? sessionNombre;
 
   function abrir() { setError(""); setOpen(true); }
 
@@ -76,10 +80,14 @@ export default function AtencionFormModal({
                   <div className="field"><label>Fecha *</label><input required type="date" name="fecha" defaultValue={existing?.fecha ?? new Date().toISOString().slice(0, 10)} /></div>
                   <div className="field">
                     <label>Responsable *</label>
-                    <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentId}>
-                      <option value="">{!studentId ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
-                      {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
+                    {isAdmin ? (
+                      <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentId}>
+                        <option value="">{!studentId ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
+                        {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    ) : (
+                      <input name="responsable" value={responsableFijo} readOnly aria-readonly="true" style={{ background: "#f3f3f3", cursor: "not-allowed" }} title="El responsable es el coordinador con la sesión iniciada" />
+                    )}
                   </div>
                 </div>
                 <div className="field">

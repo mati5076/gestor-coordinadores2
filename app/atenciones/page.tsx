@@ -19,7 +19,7 @@ export default async function AtencionesPage() {
   return (
     <>
       <Topbar title="Atenciones" subtitle="Historial estructurado de cada atención realizada."
-        action={<AtencionFormModal students={studentsRaw} coordinadores={coordinadores} sessionNombre={scope.nombre} />} />
+        action={<AtencionFormModal students={studentsRaw} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} />} />
       <div className="content">
         <div className="card">
           {atenciones.length === 0 ? (

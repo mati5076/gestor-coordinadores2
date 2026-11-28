@@ -22,7 +22,7 @@ const SearchIcon = () => (
   </svg>
 );
 
-export default function AlertList({ groups, coordinadores, sessionNombre }: { groups: AlertGroup[]; coordinadores: CoordinadorOpt[]; sessionNombre: string }) {
+export default function AlertList({ groups, coordinadores, sessionNombre, isAdmin }: { groups: AlertGroup[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean }) {
   const [filter, setFilter] = useState<Filter>("todas");
   const [query, setQuery] = useState("");
 
@@ -113,6 +113,7 @@ export default function AlertList({ groups, coordinadores, sessionNombre }: { gr
                     students={[{ id: g.studentId, nombre: g.nombre, matricula: g.matricula, carrera: g.carrera }]}
                     coordinadores={coordinadores}
                     sessionNombre={sessionNombre}
+                    isAdmin={isAdmin}
                     presetStudentId={g.studentId}
                     trigger={<button type="button" className="btn btn-sm btn-primary">+ Atender</button>}
                   />

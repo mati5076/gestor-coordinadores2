@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { RiskyStudent } from "@/lib/risk-alerts";
 import { notifyCoordinatorOfNewAlerts } from "@/app/configuracion/actions";
 
@@ -16,6 +16,31 @@ function readDismissed(): string[] {
   }
 }
 
+// Cada alerta se cierra sola a los 10 segundos de aparecer.
+const AUTO_DISMISS_MS = 10_000;
+
+function Toast({ student, onDismiss }: { student: RiskyStudent; onDismiss: (id: string) => void }) {
+  useEffect(() => {
+    const t = setTimeout(() => onDismiss(student.id), AUTO_DISMISS_MS);
+    return () => clearTimeout(t);
+  }, [student.id, onDismiss]);
+
+  return (
+    <div className="risk-toast" role="alert">
+      <span className="risk-toast-icon">⚠</span>
+      <div className="risk-toast-body">
+        <b>Alerta</b>
+        <p>
+          Alumno con riesgo, favor de poder hacer seguimiento al alumno (<b>{student.nombre}</b>).
+        </p>
+      </div>
+      <button type="button" className="risk-toast-close" aria-label="Cerrar alerta" onClick={() => onDismiss(student.id)}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 export default function RiskAlertToasts({ students }: { students: RiskyStudent[] }) {
   const [dismissed, setDismissed] = useState<string[] | null>(null);
 
@@ -29,15 +54,16 @@ export default function RiskAlertToasts({ students }: { students: RiskyStudent[]
     notifyCoordinatorOfNewAlerts().catch(() => {});
   }, []);
 
-  function handleDismiss(id: string) {
+  const handleDismiss = useCallback((id: string) => {
     setDismissed((prev) => {
+      if (prev?.includes(id)) return prev;
       const next = [...(prev ?? []), id];
       try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {}
       return next;
     });
-  }
+  }, []);
 
   if (dismissed === null || students.length === 0) return null;
   const visible = students.filter((s) => !dismissed.includes(s.id));
@@ -46,18 +72,7 @@ export default function RiskAlertToasts({ students }: { students: RiskyStudent[]
   return (
     <div className="risk-toast-stack">
       {visible.map((s) => (
-        <div key={s.id} className="risk-toast" role="alert">
-          <span className="risk-toast-icon">⚠</span>
-          <div className="risk-toast-body">
-            <b>Alerta</b>
-            <p>
-              Alumno con riesgo, favor de poder hacer seguimiento al alumno (<b>{s.nombre}</b>).
-            </p>
-          </div>
-          <button type="button" className="risk-toast-close" aria-label="Cerrar alerta" onClick={() => handleDismiss(s.id)}>
-            ×
-          </button>
-        </div>
+        <Toast key={s.id} student={s} onDismiss={handleDismiss} />
       ))}
     </div>
   );
