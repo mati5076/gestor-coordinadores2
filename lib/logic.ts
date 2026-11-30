@@ -85,6 +85,23 @@ export function asistenciaMinimaDe(s: Pick<MateriaDTO, "modalidad" | "asistencia
   return s.asistenciaMinima ?? ASISTENCIA_CRITICA;
 }
 
+/**
+ * Regla de "casi en el mínimo": si la asistencia de una materia está bajo el mínimo pero a lo más
+ * a este número de puntos porcentuales de alcanzarlo (ej. mínimo 70 % y asistencia entre 66 % y 70 %),
+ * el riesgo de esa materia es MEDIO en vez de alto…
+ */
+export const ASISTENCIA_CASI_MINIMO = 4;
+/** …salvo que el estudiante tenga MÁS de esta cantidad de evaluaciones no rendidas en esa materia (3 o más), en cuyo caso rige la regla normal (riesgo alto). */
+export const EVALUACIONES_MAX_CASI_MINIMO = 2;
+
+/** Puntos porcentuales que le faltan a la materia para llegar al mínimo si está "casi" en él (0 < falta ≤ 4); si no, null. */
+export function puntosParaMinimo(s: Pick<MateriaDTO, "modalidad" | "asistenciaMinima" | "asistencia">): number | null {
+  const min = asistenciaMinimaDe(s);
+  if (min === null || s.asistencia >= min) return null;
+  const falta = Math.round((min - s.asistencia) * 10) / 10;
+  return falta <= ASISTENCIA_CASI_MINIMO ? falta : null;
+}
+
 export type AsistenciaEstado = "na" | "critica" | "baja" | "normal";
 
 /** Estado de la asistencia frente al mínimo de su materia: crítica (bajo el mínimo), baja (a menos de 10 puntos) o normal. */
@@ -126,6 +143,16 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
     const pre = m.nombre ? `${m.nombre}: ` : "";
     const asisEstado = asistenciaEstado(m);
     const asisMin = asistenciaMinimaDe(m);
+
+    // A 4 puntos o menos de llegar al mínimo de asistencia → riesgo medio sí o sí para esta materia,
+    // a menos que tenga más de 2 evaluaciones no rendidas (ahí se aplican las reglas normales: riesgo alto).
+    const falta = puntosParaMinimo(m);
+    if (falta !== null && m.evaluacionesPerdidas <= EVALUACIONES_MAX_CASI_MINIMO) {
+      score = Math.max(score, 1);
+      reasons.push(`${pre}asistencia ${fmtPct(m.asistencia)}, a ${fmtPct(falta)} de llegar al mínimo (${asisMin}%): riesgo medio.`);
+      continue;
+    }
+
     if (asisEstado === "critica") {
       score = Math.max(score, 2);
       reasons.push(`${pre}asistencia crítica (${fmtPct(m.asistencia)}, mínimo ${asisMin}%).`);

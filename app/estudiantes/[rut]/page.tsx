@@ -3,6 +3,7 @@ import { computeRisk, fmtPct, modalidadLabel, asistenciaMinimaDe, asistenciaEsta
 import { RiskChip, EstadoBadge, initials, fmtDate, Topbar } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
 import AtencionFormModal from "@/components/AtencionFormModal";
+import DeleteStudentButton from "@/components/DeleteStudentButton";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
@@ -52,7 +53,10 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
             <div style={{ fontFamily: "Lexend", fontWeight: 600, fontSize: 16 }}>{student.nombre}</div>
             <div style={{ marginTop: 8 }}><RiskChip level={risk.level} /></div>
           </div>
-          <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-primary">Editar datos</button>} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-primary">Editar datos</button>} />
+            <DeleteStudentButton rut={student.rut} nombre={student.nombre} redirectTo="/estudiantes" label="Eliminar estudiante" className="btn btn-danger" />
+          </div>
         </div>
 
         <div className="card card-pad" style={{ marginBottom: 16 }}>

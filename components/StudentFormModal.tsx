@@ -79,9 +79,14 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
   }
 
   async function handleDelete() {
-    if (!existing || !confirm("¿Eliminar este estudiante y todo su historial?")) return;
-    const r = await deleteStudent(existing.rut);
-    if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
+    if (!existing || !confirm("¿Eliminar este estudiante? Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. No se puede deshacer.")) return;
+    try {
+      const r = await deleteStudent(existing.rut);
+      if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
+    } catch {
+      setError("No se pudo eliminar. Revisa tu conexión e inténtalo de nuevo.");
+      return;
+    }
     setOpen(false);
     router.push("/estudiantes");
     router.refresh();

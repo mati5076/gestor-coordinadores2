@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { RiskChip, initials, fmtDate } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
+import DeleteStudentButton from "@/components/DeleteStudentButton";
 import StudentExport, { StudentRow, AtencionRow } from "@/components/StudentExport";
 import { formatRut, rutMatchesQuery } from "@/lib/rut";
 import { MODALIDADES, RiskLevel, asistenciaEstado, asistenciaMinimaDe, fmtPct } from "@/lib/logic";
@@ -202,6 +203,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
                   <td className="muted">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <StudentFormModal existing={s} carreras={carrerasEditables} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
+                    <DeleteStudentButton rut={s.rut} nombre={s.nombre} />{" "}
                     <Link href={`/estudiantes/${s.rut}`} className="muted">Ver ficha →</Link>
                   </td>
                 </tr>

@@ -230,6 +230,19 @@ El riesgo y las alertas comparan la asistencia con el mínimo de **su** materia:
 (riesgo alto); a menos de 10 puntos del mínimo = baja (riesgo medio). En las materias online la asistencia
 no cuenta; siguen contando rendimiento y evaluaciones no rendidas. Las reglas viven en `lib/logic.ts` (`MODALIDADES`).
 
+**Excepción "casi en el mínimo":** si una materia está bajo el mínimo pero a **4 puntos o menos** de alcanzarlo
+(ej. mínimo 70 % y asistencia entre 66 % y 70 %), el riesgo de esa materia es **medio** y no alto, **a menos que**
+tenga **más de 2 evaluaciones no rendidas** (3 o más): ahí rige la regla normal (riesgo alto). Los valores
+son `ASISTENCIA_CASI_MINIMO` y `EVALUACIONES_MAX_CASI_MINIMO` en `lib/logic.ts`. Un riesgo asignado manualmente sigue mandando sobre el cálculo.
+
+## Eliminar estudiantes
+
+El administrador y los coordinadores (solo de las carreras que tienen asignadas) pueden eliminar un estudiante
+con el botón **Eliminar** de la lista de estudiantes, de su ficha o del formulario de edición (`deleteStudent` en
+`app/estudiantes/actions.ts`). En una sola transacción se borran sus materias, atenciones, derivaciones y el registro
+de correos de alerta (`AlertEmailLog`); las alertas de pantalla, los avisos emergentes y los correos de riesgo
+se calculan a partir de esos datos, por lo que desaparecen automáticamente. La bitácora del administrador se conserva.
+
 ## Habilitar / deshabilitar correos (administrador)
 
 En **Administración** (`/admin/usuarios`) cada cuenta tiene un botón **Deshabilitar / Habilitar**. Una cuenta

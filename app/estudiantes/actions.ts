@@ -235,20 +235,40 @@ export async function updateStudent(rutActual: string, formData: FormData): Prom
   return { ok: true, rut: rutNuevo };
 }
 
+/**
+ * Elimina un estudiante (la pueden usar el administrador y los coordinadores de la carrera del estudiante)
+ * junto con TODO lo que depende de él: materias, atenciones, derivaciones y el registro de correos de alerta.
+ * Las alertas de la pantalla "Alertas", los avisos emergentes y los correos de riesgo se calculan a partir de
+ * estos datos, así que desaparecen solos. La bitácora se conserva a propósito (queda el registro de quién eliminó).
+ */
 export async function deleteStudent(rut: string): Promise<StudentActionResult> {
   const scope = await requireScope();
-  await assertStudentAccess(scope, rut);
+  try {
+    await assertStudentAccess(scope, rut);
+  } catch {
+    return { ok: false, message: "El estudiante ya no existe o no tienes acceso a él." };
+  }
   const actual = await prisma.student.findUnique({
     where: { rut },
-    select: { nombre: true, carrera: true, _count: { select: { atenciones: true, materias: true } } },
+    select: { nombre: true, carrera: true, _count: { select: { atenciones: true, materias: true, derivaciones: true } } },
   });
-  await prisma.student.delete({ where: { rut } });
+  if (!actual) return { ok: false, message: "El estudiante ya no existe." };
+
+  // Todo en una sola transacción: o se borra completo o no se borra nada.
+  await prisma.$transaction([
+    prisma.derivacion.deleteMany({ where: { studentRut: rut } }),
+    prisma.atencion.deleteMany({ where: { studentRut: rut } }),
+    prisma.materia.deleteMany({ where: { studentRut: rut } }),
+    prisma.alertEmailLog.deleteMany({ where: { studentRut: rut } }),
+    prisma.student.delete({ where: { rut } }),
+  ]);
+
   await registrarBitacora({
     tipo: "estudiante", accion: "eliminó",
-    titulo: `Estudiante eliminado: ${actual?.nombre ?? "—"} (${formatRut(rut)})`,
-    detalle: actual ? `Carrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es) y ${actual._count.materias} materia(s).` : null,
-    actor: scope, studentRut: rut, studentNombre: actual?.nombre ?? null,
+    titulo: `Estudiante eliminado: ${actual.nombre} (${formatRut(rut)})`,
+    detalle: `Carrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es), ${actual._count.derivaciones} derivación(es), ${actual._count.materias} materia(s) y sus alertas.`,
+    actor: scope, studentRut: rut, studentNombre: actual.nombre,
   });
-  revalidar();
+  revalidar(rut);
   return { ok: true };
 }
