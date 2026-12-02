@@ -44,7 +44,7 @@ export default async function EstudiantesPage() {
         title="Estudiantes"
         subtitle={scope.isAdmin || !scope.carreras ? "Registro y ficha de cada estudiante en seguimiento." : `Carreras que atiendes: ${scope.carreras.join(", ") || "ninguna asignada"}.`}
         action={
-          <div className="topbar-actions">
+          <div className="topbar-actions" data-tour="est-acciones">
             <StudentCSVImport />
             <StudentFormModal carreras={carreras} />
           </div>

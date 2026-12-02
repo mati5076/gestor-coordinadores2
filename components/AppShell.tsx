@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import LogoutButton from "@/components/LogoutButton";
 import RiskAlertToasts from "@/components/RiskAlertToasts";
+import GuidedTour from "@/components/GuidedTour";
 import type { RiskyStudent } from "@/lib/risk-alerts";
 
 export type SessionUser = { nombre: string; email: string; isAdmin?: boolean };
@@ -26,6 +27,13 @@ export default function AppShell({
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
+
+  // El tour guiado abre/cierra el menú lateral en el celular para poder señalarlo.
+  useEffect(() => {
+    const onNav = (e: Event) => setNavOpen(!!(e as CustomEvent<{ open: boolean }>).detail?.open);
+    window.addEventListener("tour:nav", onNav);
+    return () => window.removeEventListener("tour:nav", onNav);
+  }, []);
 
   if (AUTH_ROUTES.includes(pathname)) {
     // Las pantallas de login y cambio de contraseña no llevan sidebar ni barra superior.
@@ -51,6 +59,7 @@ export default function AppShell({
       <div className="scrim" onClick={() => setNavOpen(false)} />
       <div className="main">{children}</div>
       <RiskAlertToasts students={riskyStudents} />
+      <GuidedTour user={user} />
     </div>
   );
 }

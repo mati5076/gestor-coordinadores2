@@ -53,7 +53,7 @@ export default function AlertList({ groups, coordinadores, sessionNombre, isAdmi
 
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-tour="alertas-filtros">
         <div className="pillbar" role="tablist" aria-label="Filtrar alertas por nivel de riesgo">
           {FILTERS.map((f) => (
             <button

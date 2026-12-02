@@ -45,7 +45,7 @@ export default async function AlertasPage() {
     <>
       <Topbar title="Alertas" subtitle="Estudiantes priorizados que requieren revisión o intervención." />
       <div className="content">
-        <div className="grid kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)", marginBottom: 18 }}>
+        <div className="grid kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)", marginBottom: 18 }} data-tour="alertas-kpis">
           <div className="card kpi-card kpi-accent total">
             <span className="kpi-label">🚨 Estudiantes con alerta</span>
             <span className="kpi-value">{groups.length}</span>

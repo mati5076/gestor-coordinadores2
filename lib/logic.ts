@@ -149,7 +149,7 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
     const falta = puntosParaMinimo(m);
     if (falta !== null && m.evaluacionesPerdidas <= EVALUACIONES_MAX_CASI_MINIMO) {
       score = Math.max(score, 1);
-      reasons.push(`${pre}asistencia ${fmtPct(m.asistencia)}, a ${fmtPct(falta)} de llegar al mínimo (${asisMin}%): riesgo medio.`);
+      reasons.push(`${pre}asistencia ${fmtPct(m.asistencia)}, a ${String(falta).replace(".", ",")} ${falta === 1 ? "punto" : "puntos"} de llegar al mínimo (${asisMin}%): riesgo medio.`);
       continue;
     }
 

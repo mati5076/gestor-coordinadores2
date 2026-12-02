@@ -22,7 +22,7 @@ export function initials(name: string) {
 
 export function Topbar({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {
   return (
-    <div className="topbar">
+    <div className="topbar" data-tour="topbar">
       <div>
         <h1>{title}</h1>
         <p>{subtitle}</p>

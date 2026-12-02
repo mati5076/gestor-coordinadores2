@@ -46,7 +46,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
 
   return (
     <>
-      <div className="filters-row" style={{ marginBottom: 12 }}>
+      <div className="filters-row" style={{ marginBottom: 12 }} data-tour="aten-filtros">
         <label className="search-box">
           <SearchIcon />
           <input type="search" placeholder="Buscar RUT, estudiante, tema…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar atenciones" />
@@ -63,7 +63,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
         </span>
       </div>
 
-      <div className="card" style={{ overflowX: "auto" }}>
+      <div className="card" style={{ overflowX: "auto" }} data-tour="aten-tabla">
         {rows.length === 0 ? (
           <div className="empty-state">Aún no hay atenciones registradas.</div>
         ) : list.length === 0 ? (

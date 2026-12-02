@@ -34,7 +34,7 @@ export default function AlertSettingsForm({
   const [pending, start] = useTransition();
 
   return (
-    <div className="card card-pad settings-card">
+    <div className="card card-pad settings-card" data-tour="config-card">
       <h2 className="section-title">Alertas por correo al coordinador</h2>
       <p className="section-sub">
         Además de la notificación emergente en pantalla, envía un correo al coordinador cuando un estudiante entra en riesgo.

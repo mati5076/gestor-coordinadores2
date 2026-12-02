@@ -302,3 +302,24 @@ sobreviva aunque el estudiante o la atención se eliminen. Registrar en la bitá
 Toda fecha que muestra la página va en **día/mes/año** (`28/11/2026`): lista de atenciones, fichas, bitácora (con hora), cuentas y
 Excel. Las funciones están en `lib/dates.ts` (`fmtDate`, `fmtDateTime`). Los campos `<input type="date">` de los formularios
 los dibuja el navegador según su idioma (en un navegador en español de Chile aparecen como dd/mm/aaaa); internamente siempre se envían como AAAA-MM-DD.
+
+## Página 404 y errores
+
+Cualquier dirección inexistente (o una ficha de un estudiante eliminado / de una carrera que no atiendes) muestra una pantalla
+**404** con botones para volver al panel (`app/not-found.tsx`). Si una página **falla** por un error (base de datos caída, etc.)
+se muestra el mismo 404 con el botón *Intentar de nuevo* (`app/error.tsx`); si falla el propio layout, `app/global-error.tsx`.
+El detalle técnico queda solo en la consola/registros del servidor.
+
+## Tour guiado
+
+`components/GuidedTour.tsx` recorre la página resaltando cada zona (menú, panel, estudiantes, atenciones, alertas, configuración y,
+para el administrador, Administración y Bitácora). Cambia de página solo y abre el menú en el celular.
+
+- Aparece **solo la primera vez** que una cuenta entra desde un navegador (se recuerda en `localStorage`, clave `tour-visto:<correo>`).
+- Se repite con el botón **Ver tour guiado** del Panel general (`components/TourLauncher.tsx`).
+- Para sumar un paso: agrega `data-tour="mi-zona"` al elemento y un objeto en `buildSteps()`.
+
+## Archivo de ejemplo para importar
+
+`estudiantes-ejemplo.csv` (26 estudiantes, 57 filas, 3 carreras; separador `;`). Se importa con **Estudiantes → Importar desde CSV**.
+Importa con la cuenta administradora para que las carreras se creen solas, o crea antes las carreras y asígnalas al coordinador.

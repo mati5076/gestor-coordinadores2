@@ -111,7 +111,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
 
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-tour="est-filtros">
         <div className="pillbar" role="tablist" aria-label="Filtrar estudiantes por nivel de riesgo">
           {PILLS.map((p) => (
             <button
@@ -171,7 +171,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
         </span>
       </div>
 
-      <div className="card">
+      <div className="card" data-tour="est-tabla">
         {students.length === 0 ? (
           <div className="empty-state">Aún no hay estudiantes registrados. Agrega el primero con el botón de arriba o impórtalos desde un CSV.</div>
         ) : list.length === 0 ? (
