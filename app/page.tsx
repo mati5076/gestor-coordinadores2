@@ -5,6 +5,7 @@ import { requireScope } from "@/lib/scope";
 import { Topbar, RiskChip } from "@/components/ui";
 import { TipoDuracionChart, EstadoCasosChart } from "@/components/DashboardCharts";
 import Link from "next/link";
+import TourLauncher from "@/components/TourLauncher";
 
 // Server Component: los datos se leen directamente de la base de datos en el
 // servidor con Prisma, sin necesidad de exponer una API REST intermedia.
@@ -24,22 +25,22 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <Topbar title="Panel general" subtitle="Resumen de indicadores clave y estado general del proceso." />
+      <Topbar title="Panel general" subtitle="Resumen de indicadores clave y estado general del proceso." action={<TourLauncher />} />
       <div className="content">
-        <div className="grid kpi-grid" style={{ marginBottom: 18 }}>
+        <div className="grid kpi-grid" style={{ marginBottom: 18 }} data-tour="dash-riesgo">
           <Kpi label="👥 Estudiantes en riesgo" value={k.riskDist.rojo + k.riskDist.amarillo} sub={`${k.riskDist.rojo} en riesgo alto · ${k.riskDist.amarillo} en riesgo medio`} />
           <Kpi label="📂 Casos cerrados" value={`${k.pctCerrados}%`} sub={`${k.nCerrados} de ${k.totalAtenciones} atenciones`} />
           <Kpi label="✅ Resolución 1er contacto" value={`${k.tasaPrimerContacto}%`} sub="de las atenciones registradas" />
           <Kpi label="🔁 Cumplimiento de seguimiento" value={k.tasaCumplimiento === null ? "—" : `${k.tasaCumplimiento}%`} sub={`${k.conSeguimientoCount} compromiso(s) evaluado(s)`} />
         </div>
-        <div className="grid kpi-grid" style={{ marginBottom: 22 }}>
+        <div className="grid kpi-grid" style={{ marginBottom: 22 }} data-tour="dash-gestion">
           <Kpi label="📈 Atenciones por estudiante" value={k.promAtencionesPorEstudiante.toFixed(1)} sub={`promedio · ${k.totalAtenciones} atenciones totales`} />
           <Kpi label="⏱ Tiempo promedio de atención" value={`${k.tiempoPromedioGeneral} min`} sub="promedio general por atención" />
           <Kpi label="📆 Tiempo de resolución" value={k.tiempoResolucion === null ? "—" : `${k.tiempoResolucion} días`} sub="promedio en casos cerrados" />
           <Kpi label="🔄 Reincidencia de consultas" value={`${k.tasaReincidencia}%`} sub="estudiantes con mismo tema recurrente" />
         </div>
 
-        <div className="grid two-col" style={{ marginBottom: 18 }}>
+        <div className="grid two-col" style={{ marginBottom: 18 }} data-tour="dash-graficos">
           <div className="card card-pad">
             <h3 className="section-title">Tiempo promedio por tipo de requerimiento</h3>
             <p className="section-sub">Minutos promedio por atención, según tipo</p>
@@ -53,7 +54,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="grid two-col">
-          <div className="card card-pad">
+          <div className="card card-pad" data-tour="dash-alertas">
             <h3 className="section-title">⚑ Alertas prioritarias</h3>
             <p className="section-sub">Casos que requieren revisión, ordenados por nivel de riesgo</p>
             {alerts.length === 0 ? (
@@ -79,7 +80,7 @@ export default async function DashboardPage() {
               </div>
             )}
           </div>
-          <div className="card card-pad">
+          <div className="card card-pad" data-tour="dash-top">
             <h3 className="section-title">👤 Estudiantes con más atenciones</h3>
             {k.topEstudiantes.length === 0 ? (
               <div className="empty-state">Sin datos aún.</div>
