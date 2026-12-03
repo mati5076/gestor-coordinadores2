@@ -2,6 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { fmtDate } from "@/components/ui";
+import { useDialog } from "@/components/Dialog";
 import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, type CrearState } from "@/app/admin/usuarios/actions";
 
 export type UserRow = { id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[] };
@@ -59,6 +60,7 @@ function CarreraFila({ c, pending, onDelete }: { c: CarreraRow; pending: boolean
 }
 
 function CarrerasPanel({ carreras }: { carreras: CarreraRow[] }) {
+  const dialog = useDialog();
   const areas = [...new Set(carreras.map((c) => c.area).filter((a): a is string => !!a))].sort((a, b) => a.localeCompare(b, "es"));
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
@@ -88,8 +90,12 @@ function CarrerasPanel({ carreras }: { carreras: CarreraRow[] }) {
             <div className="notice notice-warn">Las carreras sin área aparecen como «Sin área asignada» en Estudiantes → por área y Atenciones → por área.</div>
           )}
           {carreras.map((c) => (
-            <CarreraFila key={c.id} c={c} pending={pending} onDelete={() => {
-              if (!confirm(`¿Eliminar la carrera "${c.nombre}"? Se quitará también de los coordinadores que la tengan asignada.`)) return;
+            <CarreraFila key={c.id} c={c} pending={pending} onDelete={async () => {
+              const ok = await dialog.confirm({
+                tone: "danger", title: `¿Eliminar la carrera «${c.nombre}»?`,
+                message: "Se quitará también de los coordinadores que la tengan asignada.", confirmText: "Eliminar",
+              });
+              if (!ok) return;
               start(async () => setDelState(await deleteCarreraAction(c.id)));
             }} />
           ))}
@@ -161,6 +167,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
   const [rowState, setRowState] = useState<{ id: string; state: CrearState }>();
   const [pending, start] = useTransition();
   const coordinadores = users.filter((u) => !u.isAdmin);
+  const dialog = useDialog();
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -235,8 +242,14 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                           type="button"
                           className={`btn btn-sm ${u.habilitado ? "btn-danger" : "btn-primary"}`}
                           disabled={pending}
-                          onClick={() => {
-                            if (u.habilitado && !confirm(`¿Deshabilitar ${u.email}? No podrá iniciar sesión ni recibir correos hasta que lo vuelvas a habilitar.`)) return;
+                          onClick={async () => {
+                            if (u.habilitado) {
+                              const ok = await dialog.confirm({
+                                tone: "warn", title: `¿Deshabilitar a ${u.nombre}?`,
+                                message: <>{u.email} no podrá iniciar sesión ni recibir correos hasta que la vuelvas a habilitar.</>, confirmText: "Deshabilitar",
+                              });
+                              if (!ok) return;
+                            }
                             start(async () => setRowState({ id: u.id, state: await setUserEnabledAction(u.id, !u.habilitado) }));
                           }}
                         >

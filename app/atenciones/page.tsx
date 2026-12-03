@@ -26,7 +26,7 @@ const ESTADOS = [
 export default async function AtencionesPage({ searchParams }: { searchParams: SP }) {
   const scope = await requireScope();
   const [studentsRaw, atencionesRaw, coordinadores, carrerasArea] = await Promise.all([
-    prisma.student.findMany({ where: scope.studentWhere, orderBy: { nombre: "asc" }, select: { rut: true, nombre: true, matricula: true, carrera: true } }),
+    prisma.student.findMany({ where: scope.studentWhere, orderBy: { nombre: "asc" }, select: { rut: true, nombre: true, matricula: true, carrera: true, email: true } }),
     prisma.atencion.findMany({ where: scope.atencionWhere, orderBy: { fecha: "desc" } }),
     coordinadoresDeAtencion(scope),
     carrerasConArea(scope),

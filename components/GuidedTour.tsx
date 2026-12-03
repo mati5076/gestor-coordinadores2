@@ -41,7 +41,7 @@ const SECTIONS: Record<string, { label: string; glyph: string }> = {
   "/alertas": { label: "Alertas", glyph: "⚑" },
   "/configuracion": { label: "Configuración", glyph: "⚙" },
   "/admin/usuarios": { label: "Administración", glyph: "☰" },
-  "/admin/bitacora": { label: "Bitácora", glyph: "☷" },
+  "/admin/bitacora": { label: "Administración · Bitácora", glyph: "☷" },
 };
 
 function buildSteps(isAdmin: boolean): Step[] {
@@ -54,7 +54,7 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "menu", route: "/", target: t("nav"), placement: "bottom", openNav: false,
       title: "Barra superior: los módulos",
-      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b> y <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo.</>,
+      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b>, que incluye la <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo.</>,
     },
     {
       id: "submenu", route: "/", target: t("subnav"), placement: "right", openNav: true,
@@ -134,7 +134,7 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "config", route: "/configuracion", target: t("config-card"), placement: "bottom",
       title: "Alertas por correo",
-      body: <>Activa el envío de un correo cuando un estudiante entra en riesgo y define a qué dirección llega. Puedes enviar un correo de prueba para comprobar que funciona.</>,
+      body: <>Activa el envío de un correo cuando un estudiante entra en riesgo y define a qué dirección llega. Puedes enviar un correo de prueba para comprobar que funciona.{isAdmin && <> Más abajo puedes activar el envío a <b>todos los coordinadores</b>: cada uno recibe solo las alertas de sus áreas y carreras, y tú recibes todas.</>}</>,
     },
   ];
 
@@ -143,7 +143,7 @@ function buildSteps(isAdmin: boolean): Step[] {
       {
         id: "admin", route: "/admin/usuarios", target: t("topbar"), placement: "bottom",
         title: "Administración (solo tú)",
-        body: <>Crea y habilita cuentas de coordinadores, administra el <b>catálogo de carreras</b> y asigna a cada coordinador las carreras que puede ver y atender.</>,
+        body: <>Crea y habilita cuentas de coordinadores, administra el <b>catálogo de carreras</b> y asigna a cada coordinador las carreras que puede ver y atender. Al final del menú lateral está la <b>Bitácora</b>.</>,
       },
       {
         id: "bitacora", route: "/admin/bitacora", target: t("topbar"), placement: "bottom",

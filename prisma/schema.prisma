@@ -149,6 +149,9 @@ model AlertSettings {
   id               String   @id @default("global")
   emailEnabled     Boolean  @default(false)
   coordinatorEmail String?
+  // Si está activo, las alertas también se envían por correo a TODOS los coordinadores habilitados,
+  // cada uno solo con los estudiantes de las carreras (y áreas) que atiende; el administrador recibe todas.
+  notifyAllCoordinators Boolean @default(false)
   updatedAt        DateTime @updatedAt
 }
 
@@ -159,6 +162,18 @@ model AlertEmailLog {
   studentRut String  @id
   nivel     String   // amarillo | rojo
   sentAt    DateTime @default(now())
+}
+
+// Igual que AlertEmailLog, pero por coordinador: a quién (userId) ya se le avisó de qué estudiante, para no repetir
+// el mismo aviso en cada recarga. Se borra la fila cuando el estudiante deja de estar en riesgo (o fuera del alcance de esa persona).
+model CoordinatorAlertLog {
+  userId     String
+  studentRut String
+  nivel      String   // amarillo | rojo
+  sentAt     DateTime @default(now())
+
+  @@id([userId, studentRut])
+  @@index([userId])
 }
 
 // Bitácora del administrador: registro cronológico de actividades, observaciones y procesos

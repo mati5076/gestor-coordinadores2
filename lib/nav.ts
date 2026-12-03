@@ -12,7 +12,15 @@ export type IconName =
   | "layers" | "book" | "activity" | "barChart" | "pieChart" | "clock" | "checkCircle" | "alert" | "flag"
   | "mail" | "inbox" | "list" | "key" | "menu" | "chevronsLeft" | "chevronsRight" | "search" | "folder" | "trendingUp" | "history";
 
-export type SubItem = { vista: string; label: string; icon: IconName };
+export type SubItem = {
+  vista: string;
+  label: string;
+  icon: IconName;
+  /** Ruta propia cuando la opción vive en otra página del mismo módulo (p. ej. la Bitácora dentro de Administración). */
+  path?: string;
+  /** Encabezado que se dibuja justo antes de esta opción, para separar grupos en el menú lateral. */
+  group?: string;
+};
 
 export type NavModule = {
   key: string;
@@ -45,7 +53,6 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "", label: "Todos los estudiantes", icon: "users" },
       { vista: "area", label: "Estudiantes por área", icon: "layers" },
       { vista: "carrera", label: "Estudiantes por carrera", icon: "book" },
-      { vista: "con-atenciones", label: "Atenciones de estudiantes", icon: "edit" },
     ],
   },
   {
@@ -78,21 +85,16 @@ export const NAV_MODULES: NavModule[] = [
   },
   {
     key: "administracion", label: "Administración", href: "/admin/usuarios", icon: "shield", adminOnly: true, sideTitle: "Administración",
-    match: (p) => p === "/admin/usuarios",
+    // La Bitácora vive dentro de Administración (ya no es un módulo aparte en la barra superior).
+    match: (p) => p === "/admin/usuarios" || p === "/admin/bitacora",
     sub: [
       { vista: "", label: "Carreras", icon: "book" },
       { vista: "coordinadores", label: "Carreras por coordinador", icon: "userCheck" },
       { vista: "nuevo", label: "Nuevo coordinador", icon: "userPlus" },
       { vista: "cuentas", label: "Cuentas de usuarios", icon: "key" },
-    ],
-  },
-  {
-    key: "bitacora", label: "Bitácora", href: "/admin/bitacora", icon: "fileText", adminOnly: true, sideTitle: "Bitácora",
-    match: (p) => p === "/admin/bitacora",
-    sub: [
-      { vista: "", label: "Actividad reciente", icon: "history" },
-      { vista: "usuarios", label: "Registros por usuario", icon: "users" },
-      { vista: "acciones", label: "Historial de acciones", icon: "list" },
+      { vista: "", label: "Actividad reciente", icon: "history", path: "/admin/bitacora", group: "Bitácora" },
+      { vista: "usuarios", label: "Registros por usuario", icon: "users", path: "/admin/bitacora" },
+      { vista: "acciones", label: "Historial de acciones", icon: "list", path: "/admin/bitacora" },
     ],
   },
 ];
@@ -101,12 +103,19 @@ export const modulesFor = (isAdmin: boolean) => NAV_MODULES.filter((m) => !m.adm
 
 export const moduleForPath = (pathname: string): NavModule | undefined => NAV_MODULES.find((m) => m.match(pathname));
 
-export const subHref = (m: NavModule, vista: string) => (vista ? `${m.href}?vista=${encodeURIComponent(vista)}` : m.href);
+export const subHref = (m: NavModule, s: SubItem) => {
+  const base = s.path ?? m.href;
+  return s.vista ? `${base}?vista=${encodeURIComponent(s.vista)}` : base;
+};
 
-/** Opción lateral activa: la que coincide con ?vista=; si la vista no existe, la primera (por defecto). */
-export function activeVista(m: NavModule, vista: string | null | undefined): string {
+/**
+ * Opción lateral activa: la que coincide con la ruta y con ?vista=. Si la vista no existe en esa ruta,
+ * se usa la opción por defecto de la ruta (la que no lleva parámetro).
+ */
+export function activeSub(m: NavModule, pathname: string, vista: string | null | undefined): SubItem | undefined {
   const v = vista ?? "";
-  return m.sub.some((s) => s.vista === v) ? v : "";
+  const enRuta = m.sub.filter((s) => (s.path ?? m.href) === pathname || ((s.path ?? m.href) === m.href && pathname.startsWith(`${m.href}/`)));
+  return enRuta.find((s) => s.vista === v) ?? enRuta.find((s) => s.vista === "");
 }
 
 /** Arma una dirección con parámetros, omitiendo los vacíos. */

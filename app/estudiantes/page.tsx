@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { computeRisk } from "@/lib/logic";
 import { Topbar } from "@/components/ui";
@@ -16,9 +17,11 @@ export const dynamic = "force-dynamic";
 
 type SP = { vista?: string; area?: string; carrera?: string };
 const BASE = "/estudiantes";
-const VISTAS = ["area", "carrera", "con-atenciones"];
+const VISTAS = ["area", "carrera"];
 
 export default async function EstudiantesPage({ searchParams }: { searchParams: SP }) {
+  // Esa opción pasó al módulo Atenciones (Atenciones → Por estudiante); se conserva el enlace antiguo.
+  if (searchParams.vista === "con-atenciones") redirect("/atenciones?vista=estudiante");
   const scope = await requireScope();
   const [studentsRaw, atencionesRaw, carreras, carrerasArea] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, include: withMaterias, orderBy: { nombre: "asc" } }),
@@ -109,9 +112,6 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
       lista = rows.filter((r) => r.carrera === carreraSel);
       crumbs = <SegmentCrumbs trail={[{ label: "Carreras", href: buildHref(BASE, { vista: "carrera" }) }, { label: carreraSel }]} />;
     }
-  } else if (vista === "con-atenciones") {
-    subtitle = "Estudiantes que ya tienen atenciones registradas, de más a menos.";
-    lista = rows.filter((r) => r.nAtenciones > 0).sort((a, b) => b.nAtenciones - a.nAtenciones || a.nombre.localeCompare(b.nombre, "es"));
   }
 
   return (

@@ -4,6 +4,7 @@ import { createStudent, updateStudent, deleteStudent } from "@/app/estudiantes/a
 import { useRouter, usePathname } from "next/navigation";
 import { MODALIDADES, ASISTENCIA_CRITICA } from "@/lib/logic";
 import { formatRut } from "@/lib/rut";
+import { useDialog } from "@/components/Dialog";
 
 export type MateriaFormData = {
   id?: string;
@@ -40,6 +41,7 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const dialog = useDialog();
   const isEdit = !!existing;
   const [materias, setMaterias] = useState<MateriaForm[]>(() => (existing ? existing.materias.map(desde) : [vacia()]));
   const [error, setError] = useState("");
@@ -79,7 +81,14 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
   }
 
   async function handleDelete() {
-    if (!existing || !confirm("¿Eliminar este estudiante? Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. No se puede deshacer.")) return;
+    if (!existing) return;
+    const ok = await dialog.confirm({
+      tone: "danger",
+      title: `¿Eliminar a ${existing.nombre}?`,
+      message: <>RUT {formatRut(existing.rut)}.<br />Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. <b>Esta acción no se puede deshacer.</b></>,
+      confirmText: "Eliminar",
+    });
+    if (!ok) return;
     try {
       const r = await deleteStudent(existing.rut);
       if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }

@@ -31,7 +31,7 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
   const student = toStudentDTO(studentRaw);
   const historial = atencionesRaw.map(toAtencionDTO);
   const risk = computeRisk(student, historial);
-  const studentOpt = { rut: student.rut, nombre: student.nombre, matricula: student.matricula, carrera: student.carrera };
+  const studentOpt = { rut: student.rut, nombre: student.nombre, matricula: student.matricula, carrera: student.carrera, email: student.email ?? null };
 
   const datos: [string, string][] = [
     ["RUT", formatRut(student.rut)], ["Matrícula", student.matricula], ["Carrera", student.carrera],

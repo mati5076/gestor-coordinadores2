@@ -1,8 +1,8 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/session";
+import { getSession, getAdminSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
-import { sendRiskAlertEmail, sendRiskSummaryToUser, getAlertSettings } from "@/lib/alert-email";
+import { sendRiskAlertEmail, sendRiskSummaryToUser, sendRiskAlertsToCoordinators, getAlertSettings } from "@/lib/alert-email";
 import { isSmtpConfigured, sendMail } from "@/lib/mailer";
 
 export type ActionState = { ok: boolean; message: string } | undefined;
@@ -46,6 +46,40 @@ export async function sendTestEmail(_prev: ActionState, formData: FormData): Pro
   }
 }
 
+async function requireAdmin() {
+  if (!(await getAdminSession())) throw new Error("Solo el administrador puede cambiar esto.");
+}
+
+/** Activa o desactiva el envío automático de alertas a todos los coordinadores (solo administrador). */
+export async function saveCoordinatorBroadcast(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const notifyAllCoordinators = formData.get("notifyAllCoordinators") === "on";
+  try {
+    await prisma.alertSettings.upsert({
+      where: { id: "global" },
+      create: { id: "global", notifyAllCoordinators },
+      update: { notifyAllCoordinators },
+    });
+  } catch (e) {
+    console.error("[alertas] no se pudo guardar notifyAllCoordinators:", e);
+    return { ok: false, message: "No se pudo guardar. Ejecuta `npx prisma db push` para crear la nueva columna y vuelve a intentarlo." };
+  }
+  revalidatePath("/configuracion");
+  return {
+    ok: true,
+    message: notifyAllCoordinators
+      ? "Listo: cada coordinador recibirá por correo las alertas de sus carreras, y el administrador recibirá todas."
+      : "Envío a todos los coordinadores desactivado.",
+  };
+}
+
+/** Envía ahora mismo a cada coordinador las alertas vigentes de sus carreras (solo administrador). */
+export async function sendAlertsToAllCoordinators(): Promise<ActionState> {
+  await requireAdmin();
+  const r = await sendRiskAlertsToCoordinators({ force: true });
+  return { ok: r.ok, message: r.message };
+}
+
 /** Envía todas las alertas vigentes ahora mismo, aunque ya se hayan avisado antes. */
 export async function resendAllAlerts(): Promise<ActionState> {
   await requireSession();
@@ -55,8 +89,9 @@ export async function resendAllAlerts(): Promise<ActionState> {
 
 /**
  * Se llama automáticamente al abrir la app (ver RiskAlertToasts):
- *  1. Envía a quien acaba de entrar el resumen de TODOS los estudiantes en riesgo.
+ *  1. Envía a quien acaba de entrar el resumen de TODOS los estudiantes en riesgo (de sus carreras).
  *  2. Si en Configuración hay un correo de coordinador distinto, le avisa de las alertas nuevas.
+ *  3. Si en Configuración está activo "enviar a todos los coordinadores", en vez de 1 avisa a cada uno de lo nuevo en sus carreras.
  * Los errores de correo nunca deben romper la navegación, por eso se capturan.
  */
 export async function notifyCoordinatorOfNewAlerts(): Promise<void> {
@@ -64,6 +99,23 @@ export async function notifyCoordinatorOfNewAlerts(): Promise<void> {
   if (!session) return;
 
   const settings = await getAlertSettings();
+
+  // Con "enviar a todos los coordinadores" activo, cada coordinador recibe las alertas nuevas de sus carreras
+  // (esto reemplaza al resumen individual de quien entra, para no mandar dos correos con lo mismo).
+  if (settings?.notifyAllCoordinators) {
+    try {
+      await sendRiskAlertsToCoordinators();
+    } catch (e) {
+      console.error("[alertas] no se pudo avisar a los coordinadores:", e);
+    }
+    try {
+      await sendRiskAlertEmail(); // el correo único de Configuración (se omite si ya es de un coordinador)
+    } catch (e) {
+      console.error("[alertas] no se pudo avisar al correo del coordinador:", e);
+    }
+    return;
+  }
+
   const coordinatorEmail = settings?.emailEnabled ? settings.coordinatorEmail?.toLowerCase() : null;
   const esElMismo = coordinatorEmail === session.email.toLowerCase();
 

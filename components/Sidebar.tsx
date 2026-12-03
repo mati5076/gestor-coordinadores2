@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
 import Icon from "@/components/Icon";
 import { initials } from "@/components/ui";
-import { moduleForPath, activeVista, subHref } from "@/lib/nav";
+import { moduleForPath, activeSub, subHref } from "@/lib/nav";
 import type { SessionUser } from "@/components/AppShell";
 
 const COLLAPSE_KEY = "sidebar-collapsed";
@@ -18,7 +18,7 @@ export default function Sidebar({ user, onNavigate }: { user: SessionUser | null
   const pathname = usePathname();
   const params = useSearchParams();
   const mod = moduleForPath(pathname);
-  const vista = mod ? activeVista(mod, params.get("vista")) : "";
+  const activa = mod ? activeSub(mod, pathname, params.get("vista")) : undefined;
 
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
@@ -46,12 +46,15 @@ export default function Sidebar({ user, onNavigate }: { user: SessionUser | null
 
       <nav className="side-nav" data-tour="subnav">
         {mod?.sub.map((s) => {
-          const on = vista === s.vista;
+          const on = activa === s;
           return (
-            <Link key={s.vista || "base"} href={subHref(mod, s.vista)} onClick={onNavigate} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
-              <Icon name={s.icon} size={18} />
-              <span className="side-label">{s.label}</span>
-            </Link>
+            <Fragment key={`${s.path ?? ""}|${s.vista}`}>
+              {s.group && <div className="side-group" role="presentation"><span className="side-label">{s.group}</span></div>}
+              <Link href={subHref(mod, s)} onClick={onNavigate} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
+                <Icon name={s.icon} size={18} />
+                <span className="side-label">{s.label}</span>
+              </Link>
+            </Fragment>
           );
         })}
       </nav>

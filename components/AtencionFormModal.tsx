@@ -1,36 +1,29 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createAtencion, updateAtencion, deleteAtencion } from "@/app/atenciones/actions";
 import { useRouter } from "next/navigation";
 import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
-import { formatRut, rutMatchesQuery } from "@/lib/rut";
-import AtencionTimer, { TimerStatus, clearAtencionTimer } from "./AtencionTimer";
-
-type StudentOpt = { rut: string; nombre: string; matricula: string; carrera: string };
+import StudentPicker, { type StudentOpt } from "@/components/StudentPicker";
+import { useDialog } from "@/components/Dialog";
+import { fmtDuracion, msToMinutes } from "@/lib/duration";
 
 export default function AtencionFormModal({
   students, coordinadores, sessionNombre, isAdmin, existing, presetStudentRut, trigger,
 }: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentRut?: string; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const dialog = useDialog();
   const isEdit = !!existing;
-  // Nueva atención: la duración sale del cronómetro. Edición: se mantiene el campo manual.
-  const [manual, setManual] = useState(false);
-  const [timerMin, setTimerMin] = useState(0);
-  const [timerStatus, setTimerStatus] = useState<TimerStatus>("idle");
-  const useTimer = !isEdit && !manual;
-  const canSubmit = !useTimer || timerStatus === "stopped";
+  // Cronómetro invisible: arranca al abrir "Nueva atención" y se detiene al presionar "Registrar atención".
+  // Al editar una atención existente no hay cronómetro: se corrige la duración a mano.
+  const inicioRef = useRef<number | null>(null);
+  const finRef = useRef<number | null>(null);
   const [error, setError] = useState("");
 
   // El responsable es una lista desplegable con los coordinadores que atienden la carrera del estudiante elegido.
   const [studentRut, setStudentRut] = useState(existing?.studentRut ?? presetStudentRut ?? "");
   const [resp, setResp] = useState(existing?.responsable ?? "");
   const carrera = students.find((s) => s.rut === studentRut)?.carrera;
-  // Buscador del selector de estudiante: por RUT (con o sin puntos y guion), nombre o matrícula.
-  const [filtro, setFiltro] = useState("");
-  const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const q = sinTildes(filtro.trim());
-  const visibles = !q ? students : students.filter((s) => s.rut === studentRut || rutMatchesQuery(s.rut, q) || sinTildes(`${s.nombre} ${s.matricula}`).includes(q));
   const eligibles = coordinadoresDeCarrera(coordinadores, carrera);
   // Una atención antigua puede tener un responsable escrito a mano que ya no está en la lista: se conserva como opción.
   const opciones = existing?.responsable && !eligibles.includes(existing.responsable) ? [existing.responsable, ...eligibles] : eligibles;
@@ -41,25 +34,60 @@ export default function AtencionFormModal({
   // al editar se conserva el responsable que la atención ya tenía. Solo el administrador puede elegir.
   const responsableFijo = existing?.responsable ?? sessionNombre;
 
-  function abrir() { setError(""); setFiltro(""); setOpen(true); }
+  function abrir() {
+    setError("");
+    finRef.current = null;
+    inicioRef.current = isEdit ? null : Date.now(); // aquí parte el tiempo de la atención
+    if (!isEdit && !presetStudentRut) setStudentRut(""); // una atención nueva empieza sin estudiante elegido
+    setOpen(true);
+  }
+  function cerrar() {
+    inicioRef.current = null;
+    finRef.current = null;
+    setOpen(false);
+  }
 
   async function handleSubmit(formData: FormData) {
     setError("");
+    if (!studentRut) { setError("Selecciona al estudiante."); return; }
+    // Aquí se detiene el cronómetro (la primera vez que se presiona el botón; si hay un error y se reintenta, no vuelve a correr).
+    let duracionMs = 0;
+    if (!isEdit) {
+      finRef.current ??= Date.now();
+      duracionMs = Math.max(0, finRef.current - (inicioRef.current ?? finRef.current));
+      formData.set("duracionMin", String(Math.max(1, msToMinutes(duracionMs))));
+    }
     try {
       const r = isEdit ? await updateAtencion(existing!.id, formData) : await createAtencion(formData);
       if (!r.ok) { setError(r.message ?? "No se pudo guardar."); return; }
-      if (!isEdit) clearAtencionTimer();
-      setOpen(false);
+      cerrar();
       router.refresh();
+      if (!isEdit) {
+        // Aviso emergente con lo que duró la atención (no se espera a que lo cierren para terminar de guardar).
+        void dialog.alert({
+          tone: "success",
+          title: "Atención registrada",
+          highlightLabel: "Duración de la atención",
+          highlight: fmtDuracion(duracionMs),
+          message: <>Se guardó como <b>{Math.max(1, msToMinutes(duracionMs))} min</b> en el historial del estudiante.</>,
+          confirmText: "Entendido",
+        });
+      }
     } catch {
       setError("No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
     }
   }
   async function handleDelete() {
-    if (!existing || !confirm("¿Eliminar esta atención?")) return;
+    if (!existing) return;
+    const ok = await dialog.confirm({
+      tone: "danger", title: "¿Eliminar esta atención?",
+      message: <>Se borrará «{existing.tema}» del historial del estudiante. <b>Esta acción no se puede deshacer.</b></>,
+      confirmText: "Eliminar",
+    });
+    if (!ok) return;
     const r = await deleteAtencion(existing.id);
     if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
-    setOpen(false);
+    cerrar();
     router.refresh();
   }
 
@@ -67,23 +95,17 @@ export default function AtencionFormModal({
     <>
       <span onClick={abrir}>{trigger ?? <button className="btn btn-primary">+ Nueva atención</button>}</span>
       {open && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+        <div className="overlay" onClick={(e) => e.target === e.currentTarget && cerrar()}>
           <div className="modal-box">
             <div className="modal-head">
               <h2>{isEdit ? "Editar atención" : "Registrar atención"}</h2>
-              <button className="close-x" onClick={() => setOpen(false)}>✕</button>
+              <button type="button" className="close-x" onClick={cerrar} aria-label="Cerrar">✕</button>
             </div>
             <div className="modal-body">
               <form action={handleSubmit}>
                 <div className="field">
                   <label>Estudiante *</label>
-                  {!existing && !presetStudentRut && students.length > 1 && (
-                    <input type="search" placeholder="Buscar por RUT, nombre o matrícula…" value={filtro} onChange={(e) => setFiltro(e.target.value)} style={{ marginBottom: 6 }} aria-label="Buscar estudiante" />
-                  )}
-                  <select required name="studentRut" value={studentRut} onChange={(e) => setStudentRut(e.target.value)}>
-                    {!existing && !presetStudentRut && <option value="">{q && visibles.length === 0 ? "Sin resultados" : "Selecciona un estudiante"}</option>}
-                    {visibles.map((s) => <option key={s.rut} value={s.rut}>{s.nombre} — {formatRut(s.rut)}</option>)}
-                  </select>
+                  <StudentPicker students={students} value={studentRut} onChange={setStudentRut} disabled={!!existing || !!presetStudentRut} />
                 </div>
                 <div className="field-row">
                   <div className="field"><label>Fecha *</label><input required type="date" name="fecha" defaultValue={existing?.fecha ?? new Date().toISOString().slice(0, 10)} /></div>
@@ -105,20 +127,10 @@ export default function AtencionFormModal({
                     {TIPOS_ATENCION.map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </div>
-                {useTimer ? (
-                  <div className="field">
-                    <label>Duración *</label>
-                    <AtencionTimer onChange={(m, s) => { setTimerMin(m); setTimerStatus(s); }} />
-                    <input type="hidden" name="duracionMin" value={timerMin} />
-                    <button type="button" className="timer-link" style={{ alignSelf: "flex-start" }} onClick={() => setManual(true)}>
-                      Ingresar duración manualmente
-                    </button>
-                  </div>
-                ) : (
+                {isEdit && (
                   <div className="field">
                     <label>Duración (min) *</label>
                     <input required type="number" min={1} name="duracionMin" defaultValue={existing?.duracionMin ?? 30} />
-                    {!isEdit && <button type="button" className="timer-link" style={{ alignSelf: "flex-start" }} onClick={() => setManual(false)}>Usar cronómetro</button>}
                   </div>
                 )}
                 <div className="field"><label>Tema específico *</label><input required name="tema" defaultValue={existing?.tema} placeholder="Ej: Bajo rendimiento en Cálculo II" /></div>
@@ -147,8 +159,8 @@ export default function AtencionFormModal({
                 <div className="form-actions">
                   {isEdit && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar</button>}
                   <div style={{ flex: 1 }} />
-                  <button type="button" className="btn" onClick={() => setOpen(false)}>Cancelar</button>
-                  <button type="submit" className="btn btn-primary" disabled={!canSubmit} title={canSubmit ? undefined : "Detén el cronómetro para registrar"}>{isEdit ? "Guardar cambios" : "Registrar atención"}</button>
+                  <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
+                  <button type="submit" className="btn btn-primary">{isEdit ? "Guardar cambios" : "Registrar atención"}</button>
                 </div>
               </form>
             </div>

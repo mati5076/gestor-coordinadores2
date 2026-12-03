@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendRiskAlertEmail } from "@/lib/alert-email";
+import { sendRiskAlertEmail, sendRiskAlertsToCoordinators } from "@/lib/alert-email";
 
 // Permite enviar los avisos aunque nadie tenga la app abierta: programa un cron
 // (Vercel Cron, cron-job.org, etc.) que haga GET con  Authorization: Bearer <CRON_SECRET>.
@@ -10,5 +10,8 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  return NextResponse.json(await sendRiskAlertEmail());
+  // Correo único de Configuración + (si está activado) un correo por coordinador con las alertas de sus carreras.
+  const coordinador = await sendRiskAlertEmail();
+  const todos = await sendRiskAlertsToCoordinators();
+  return NextResponse.json({ ...coordinador, coordinadores: todos });
 }
