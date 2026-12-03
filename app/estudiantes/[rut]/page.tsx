@@ -104,7 +104,7 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
           )}
         </div>
 
-        <div className="card card-pad" style={{ marginBottom: 16, background: "#FAFAFA" }}>
+        <div className="card card-pad" style={{ marginBottom: 16, background: "var(--soft)" }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 6 }}>FACTORES DE RIESGO</div>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
             {risk.reasons.map((r, i) => <li key={i} style={{ marginBottom: 3 }}>{r}</li>)}

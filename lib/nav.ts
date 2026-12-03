@@ -10,7 +10,7 @@
 export type IconName =
   | "grid" | "users" | "user" | "userPlus" | "userCheck" | "edit" | "bell" | "sliders" | "shield" | "fileText"
   | "layers" | "book" | "activity" | "barChart" | "pieChart" | "clock" | "checkCircle" | "alert" | "flag"
-  | "mail" | "inbox" | "list" | "key" | "menu" | "chevronsLeft" | "chevronsRight" | "search" | "folder" | "trendingUp" | "history";
+  | "mail" | "inbox" | "list" | "key" | "menu" | "chevronsLeft" | "chevronsRight" | "search" | "folder" | "trendingUp" | "history" | "sun" | "moon";
 
 export type SubItem = {
   vista: string;

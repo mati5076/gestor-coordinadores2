@@ -21,8 +21,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const riskyStudents = session ? await getHighRiskStudents(await getScopeForUser({ id: session.sub, email: session.email, nombre: session.nombre })) : [];
 
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
       <head>
+        {/* Aplica el tema guardado antes de pintar para que no parpadee */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.dataset.theme='dark'}catch(e){}" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"

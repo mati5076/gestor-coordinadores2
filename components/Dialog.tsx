@@ -21,12 +21,19 @@ export type DialogOptions = {
   /** Dato destacado en grande (p. ej. la duración de una atención). */
   highlight?: string;
   highlightLabel?: string;
+  /**
+   * Campo de texto obligatorio que se dibuja entre el título y el mensaje (p. ej. el motivo de una eliminación).
+   * El botón de confirmar queda deshabilitado hasta que el texto tenga al menos `minLength` caracteres.
+   */
+  reason?: { label: string; placeholder?: string; minLength?: number; maxLength?: number };
 };
 
-type Pending = DialogOptions & { id: number; kind: "confirm" | "alert"; resolve: (v: boolean) => void };
+type Pending = DialogOptions & { id: number; kind: "confirm" | "alert"; resolve: (v: boolean, reason?: string) => void };
 
 type DialogApi = {
   confirm: (o: DialogOptions) => Promise<boolean>;
+  /** Como confirm, pero exige escribir un motivo. Devuelve el motivo, o null si se cancela. */
+  confirmWithReason: (o: DialogOptions & { reason: NonNullable<DialogOptions["reason"]> }) => Promise<string | null>;
   alert: (o: DialogOptions | string) => Promise<void>;
 };
 
@@ -45,20 +52,24 @@ const ICONS: Record<DialogTone, React.ReactNode> = {
   warn: <><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></>,
 };
 
-function DialogView({ d, onClose }: { d: Pending; onClose: (ok: boolean) => void }) {
+function DialogView({ d, onClose }: { d: Pending; onClose: (ok: boolean, reason?: string) => void }) {
   const tone: DialogTone = d.tone ?? (d.kind === "confirm" ? "warn" : "info");
   const primaryRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [leaving, setLeaving] = useState(false);
+  const [reasonText, setReasonText] = useState("");
+  const minLen = d.reason?.minLength ?? 5;
+  const reasonOk = !d.reason || reasonText.trim().length >= minLen;
 
-  const close = useCallback((ok: boolean) => {
+  const close = useCallback((ok: boolean, reason?: string) => {
     setLeaving(true);
-    window.setTimeout(() => onClose(ok), 140);
+    window.setTimeout(() => onClose(ok, reason), 140);
   }, [onClose]);
 
   useEffect(() => {
-    // En acciones destructivas el foco parte en "Cancelar" para que un Enter accidental no borre nada.
-    (d.tone === "danger" && d.kind === "confirm" ? cancelRef : primaryRef).current?.focus();
+    // Con motivo obligatorio el foco parte en el campo de texto; en acciones destructivas, en "Cancelar" para que un Enter accidental no borre nada.
+    (d.reason ? reasonRef : d.tone === "danger" && d.kind === "confirm" ? cancelRef : primaryRef).current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); close(false); }
     };
@@ -80,12 +91,25 @@ function DialogView({ d, onClose }: { d: Pending; onClose: (ok: boolean) => void
             <b>{d.highlight}</b>
           </div>
         )}
+        {d.reason && (
+          <div className="dlg-reason">
+            <label htmlFor="dlg-reason-input">{d.reason.label} <span aria-hidden="true">*</span></label>
+            <textarea
+              id="dlg-reason-input" ref={reasonRef} rows={3} value={reasonText} required aria-required="true"
+              maxLength={d.reason.maxLength ?? 300} placeholder={d.reason.placeholder}
+              onChange={(e) => setReasonText(e.target.value)}
+            />
+            <small className={reasonOk ? "ok" : ""}>
+              {reasonOk ? "✓ Motivo ingresado" : `Obligatorio: escribe al menos ${minLen} caracteres para poder continuar.`}
+            </small>
+          </div>
+        )}
         {d.message && <div className="dlg-message">{d.message}</div>}
         <div className="dlg-actions">
           {d.kind === "confirm" && (
             <button ref={cancelRef} type="button" className="btn" onClick={() => close(false)}>{d.cancelText ?? "Cancelar"}</button>
           )}
-          <button ref={primaryRef} type="button" className={`btn ${tone === "danger" ? "btn-danger-solid-red" : "btn-primary"}`} onClick={() => close(true)}>{confirmText}</button>
+          <button ref={primaryRef} type="button" className={`btn ${tone === "danger" ? "btn-danger-solid-red" : "btn-primary"}`} disabled={!reasonOk} onClick={() => reasonOk && close(true, d.reason ? reasonText.trim() : undefined)}>{confirmText}</button>
         </div>
       </div>
     </div>
@@ -103,21 +127,25 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
     setQueue((q) => [...q, { ...o, id: nextId.current++, kind: "confirm", resolve }]);
   }), []);
 
+  const confirmWithReason = useCallback((o: DialogOptions & { reason: NonNullable<DialogOptions["reason"]> }) => new Promise<string | null>((resolve) => {
+    setQueue((q) => [...q, { ...o, id: nextId.current++, kind: "confirm", resolve: (ok, reason) => resolve(ok ? reason ?? null : null) }]);
+  }), []);
+
   const alert = useCallback((o: DialogOptions | string) => new Promise<void>((resolve) => {
     const opts: DialogOptions = typeof o === "string" ? { title: o } : o;
     setQueue((q) => [...q, { ...opts, id: nextId.current++, kind: "alert", resolve: () => resolve() }]);
   }), []);
 
   const current = queue[0];
-  const handleClose = useCallback((ok: boolean) => {
+  const handleClose = useCallback((ok: boolean, reason?: string) => {
     const head = queueRef.current[0];
     if (!head) return;
-    head.resolve(ok);
+    head.resolve(ok, reason);
     setQueue((q) => q.filter((x) => x.id !== head.id));
   }, []);
 
   return (
-    <Ctx.Provider value={{ confirm, alert }}>
+    <Ctx.Provider value={{ confirm, confirmWithReason, alert }}>
       {children}
       {current && <DialogView key={current.id} d={current} onClose={handleClose} />}
     </Ctx.Provider>

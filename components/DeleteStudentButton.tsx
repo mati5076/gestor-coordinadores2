@@ -5,8 +5,19 @@ import { deleteStudent } from "@/app/estudiantes/actions";
 import { formatRut } from "@/lib/rut";
 import { useDialog } from "@/components/Dialog";
 
+/** Diálogo de eliminación: el motivo va entre la pregunta y el RUT, y es obligatorio. Lo reutiliza el formulario de edición. */
+export function deleteDialogOptions(nombre: string, rut: string) {
+  return {
+    tone: "danger" as const,
+    title: `¿Eliminar a ${nombre}?`,
+    reason: { label: "Motivo de eliminación", placeholder: "Ej: El estudiante se retiró de la carrera / registro duplicado…", minLength: 5 },
+    message: <>RUT {formatRut(rut)}.<br />Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. <b>Esta acción no se puede deshacer.</b></>,
+    confirmText: "Eliminar",
+  };
+}
+
 /**
- * Botón "Eliminar" de un estudiante (administrador y coordinadores). Pide confirmación y, al aceptar,
+ * Botón "Eliminar" de un estudiante (administrador y coordinadores). Pide confirmación con un motivo obligatorio (queda en la bitácora) y, al aceptar,
  * borra al estudiante con todo su historial y sus alertas. `redirectTo` sirve para la ficha: al eliminar,
  * se vuelve a la lista en vez de quedarse en una página que ya no existe.
  */
@@ -18,16 +29,11 @@ export default function DeleteStudentButton({
   const [busy, setBusy] = useState(false);
 
   async function handleClick() {
-    const ok = await dialog.confirm({
-      tone: "danger",
-      title: `¿Eliminar a ${nombre}?`,
-      message: <>RUT {formatRut(rut)}.<br />Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. <b>Esta acción no se puede deshacer.</b></>,
-      confirmText: "Eliminar",
-    });
-    if (!ok) return;
+    const motivo = await dialog.confirmWithReason(deleteDialogOptions(nombre, rut));
+    if (!motivo) return;
     setBusy(true);
     try {
-      const r = await deleteStudent(rut);
+      const r = await deleteStudent(rut, motivo);
       if (!r.ok) { await dialog.alert({ tone: "danger", title: "No se pudo eliminar", message: r.message ?? "No se pudo eliminar al estudiante." }); return; }
       if (redirectTo) router.push(redirectTo);
       router.refresh();

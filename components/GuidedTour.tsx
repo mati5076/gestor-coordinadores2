@@ -54,7 +54,7 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "menu", route: "/", target: t("nav"), placement: "bottom", openNav: false,
       title: "Barra superior: los módulos",
-      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b>, que incluye la <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo.</>,
+      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b>, que incluye la <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo. A la derecha está el botón para cambiar entre <b>modo normal y modo oscuro</b>.</>,
     },
     {
       id: "submenu", route: "/", target: t("subnav"), placement: "right", openNav: true,
@@ -69,27 +69,27 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "kpis", route: "/", target: t("dash-riesgo"), placement: "bottom",
       title: "Los indicadores clave",
-      body: <>Estudiantes <b>en riesgo</b>, casos cerrados, resolución en el primer contacto y cumplimiento de seguimientos. El riesgo se calcula solo con la asistencia de cada materia, el rendimiento, las evaluaciones no rendidas y los casos abiertos. Si a un alumno le faltan <b>4 puntos o menos</b> para el mínimo de asistencia queda en riesgo medio, salvo que tenga más de 2 evaluaciones no rendidas.</>,
+      body: <>Estudiantes <b>en riesgo</b>, casos cerrados y resolución en el primer contacto. El riesgo se calcula solo con la asistencia de cada materia, el rendimiento, las evaluaciones no rendidas y los casos abiertos. Si a un alumno le faltan <b>4 puntos o menos</b> para el mínimo de asistencia queda en riesgo medio, salvo que tenga más de 2 evaluaciones no rendidas.</>,
     },
     {
       id: "gestion", route: "/", target: t("dash-gestion"), placement: "bottom",
       title: "Indicadores de gestión",
-      body: <>Miden cómo va la atención: atenciones por estudiante, tiempo promedio de atención, tiempo de resolución de los casos cerrados y reincidencia de consultas.</>,
+      body: <>Miden cómo va la atención: atenciones por estudiante, tiempo promedio de atención y reincidencia de consultas.</>,
     },
     {
       id: "graficos", route: "/", target: t("dash-graficos"), placement: "top",
       title: "Gráficos",
-      body: <>El tiempo promedio por tipo de requerimiento y el estado de los casos (abiertos, en seguimiento y cerrados), con el total al centro de la dona.</>,
+      body: <>El tiempo promedio por tipo de requerimiento y el estado de los casos (abiertos, en seguimiento y cerrados), con el total al centro de la dona. Pasa el cursor por las barras y porciones para ver el detalle.</>,
     },
     {
       id: "alertas-panel", route: "/", target: t("dash-alertas"), placement: "top",
       title: "Alertas prioritarias",
-      body: <>Los casos que debes revisar primero, del mayor al menor riesgo. Además te saldrán avisos emergentes mientras navegas, y por correo si lo activas en Configuración.</>,
+      body: <>Un gráfico con las alertas vigentes por tipo y nivel de riesgo, para saber qué revisar primero (el detalle caso a caso está en el módulo Alertas). Además te saldrán avisos emergentes mientras navegas, y por correo si lo activas en Configuración.</>,
     },
     {
       id: "top", route: "/", target: t("dash-top"), placement: "top",
       title: "Estudiantes con más atenciones",
-      body: <>Quiénes concentran más atenciones, para detectar a tiempo los casos que se repiten.</>,
+      body: <>Gráfico de los estudiantes que concentran más atenciones, para detectar a tiempo los casos que se repiten.</>,
     },
     {
       id: "est-acciones", route: "/estudiantes", target: t("est-acciones"), placement: "bottom",
@@ -334,7 +334,7 @@ export default function GuidedTour({ user }: { user: SessionUser | null }) {
       if (cancelled) return;
       if (!el) { setBox(null); setReady(true); return; } // no está: tarjeta centrada, sin foco
 
-      const goal = step.openNav ? null : scrollGoal(el, step.placement ?? "bottom", popHRef.current);
+      const goal = scrollGoal(el, step.placement ?? "bottom", popHRef.current);
       if (goal !== null && Math.abs(goal - window.scrollY) > 4) {
         setReady(false); // se oculta mientras la página se desplaza a la sección
         window.scrollTo({ top: goal, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

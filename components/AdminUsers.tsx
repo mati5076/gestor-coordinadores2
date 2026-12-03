@@ -124,7 +124,7 @@ function CoordinadorCarreras({ user, carreras }: { user: UserRow; carreras: Carr
           <b>{user.nombre}</b> <span className="muted">· {user.email}</span>
           <span className="coord-summary">{nombres.length ? nombres.join(" · ") : "Sin carreras asignadas"}</span>
         </span>
-        <span className="badge" style={nombres.length ? { background: "var(--verde-tint)", color: "#1E7A32" } : { background: "var(--amarillo-tint)", color: "#8A6100" }}>
+        <span className="badge" style={nombres.length ? { background: "var(--verde-tint)", color: "var(--ok-text)" } : { background: "var(--amarillo-tint)", color: "var(--warn-text)" }}>
           {nombres.length} carrera{nombres.length === 1 ? "" : "s"}
         </span>
       </summary>
@@ -220,7 +220,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                   <td><b>{u.nombre}</b>{u.isAdmin && <span className="muted"> · administrador</span>}</td>
                   <td className="muted">{u.email}</td>
                   <td>
-                    <span className="badge" style={u.habilitado ? { background: "var(--verde-tint)", color: "#1E7A32" } : { background: "#FDECEC", color: "#B3261E" }}>
+                    <span className="badge" style={u.habilitado ? { background: "var(--verde-tint)", color: "var(--ok-text)" } : { background: "var(--err-bg)", color: "var(--err-text)" }}>
                       {u.habilitado ? "Habilitado" : "Deshabilitado"}
                     </span>
                   </td>

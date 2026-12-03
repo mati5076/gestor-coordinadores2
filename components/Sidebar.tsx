@@ -14,7 +14,7 @@ const COLLAPSE_KEY = "sidebar-collapsed";
  * NAVBAR LATERAL (secundario): cambia solo según el módulo elegido en la barra superior.
  * Se puede contraer (solo iconos); el perfil del usuario queda siempre abajo.
  */
-export default function Sidebar({ user, onNavigate }: { user: SessionUser | null; onNavigate?: () => void }) {
+export default function Sidebar({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const mod = moduleForPath(pathname);
@@ -50,7 +50,7 @@ export default function Sidebar({ user, onNavigate }: { user: SessionUser | null
           return (
             <Fragment key={`${s.path ?? ""}|${s.vista}`}>
               {s.group && <div className="side-group" role="presentation"><span className="side-label">{s.group}</span></div>}
-              <Link href={subHref(mod, s)} onClick={onNavigate} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
+              <Link href={subHref(mod, s)} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
                 <Icon name={s.icon} size={18} />
                 <span className="side-label">{s.label}</span>
               </Link>

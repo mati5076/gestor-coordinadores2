@@ -135,7 +135,7 @@ export default async function BitacoraPage({ searchParams }: { searchParams: SP 
         subtitle="Registro cronológico de las actividades, observaciones y procesos de la página."
         action={<BitacoraObservacionForm />}
       />
-      <div className="content" style={{ maxWidth: 900 }}>
+      <div className="content content-wide">
         {picker}
         {!picker && vista === "usuarios" && actor && (
           <SegmentCrumbs trail={[{ label: "Usuarios", href: `${BASE}?vista=usuarios` }, { label: entradas[0]?.actorNombre ? `${entradas[0].actorNombre} (${actor})` : actor }]} />

@@ -1,16 +1,16 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import LogoutButton from "@/components/LogoutButton";
+import ThemeToggle from "@/components/ThemeToggle";
 import Icon from "@/components/Icon";
 import { modulesFor, moduleForPath } from "@/lib/nav";
 import type { SessionUser } from "@/components/AppShell";
 
 /**
  * NAVBAR SUPERIOR: los módulos principales. Está en todas las páginas y resalta el módulo actual.
- * En el celular la barra se divide en dos filas: marca + botón del menú lateral arriba y los módulos (con desplazamiento) abajo.
+ * A la derecha va el botón de modo oscuro / modo normal. En el celular la barra se divide en dos filas: marca + botón de tema arriba y los módulos (con desplazamiento) abajo.
  */
-export default function TopNav({ user, navOpen, onToggleMenu }: { user: SessionUser | null; navOpen: boolean; onToggleMenu: () => void }) {
+export default function TopNav({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const modules = modulesFor(!!user?.isAdmin);
   const active = moduleForPath(pathname);
@@ -18,9 +18,6 @@ export default function TopNav({ user, navOpen, onToggleMenu }: { user: SessionU
   return (
     <header className="topnav" data-tour="nav">
       <div className="topnav-row">
-        <button type="button" className="icon-btn nav-burger" aria-label="Abrir menú de la sección" aria-expanded={navOpen} onClick={onToggleMenu}>
-          <Icon name="menu" size={22} />
-        </button>
         <Link href="/" className="topnav-brand" aria-label="Seguimiento — ir al panel general">
           <span className="brand-mark">SE</span>
           <span className="topnav-brand-text">
@@ -36,7 +33,7 @@ export default function TopNav({ user, navOpen, onToggleMenu }: { user: SessionU
             </Link>
           ))}
         </nav>
-        {user && <LogoutButton className="icon-btn topnav-logout" />}
+        <ThemeToggle className="icon-btn theme-toggle" />
       </div>
     </header>
   );

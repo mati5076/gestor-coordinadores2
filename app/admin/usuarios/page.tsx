@@ -19,7 +19,7 @@ export default async function AdminUsuariosPage({ searchParams }: { searchParams
   return (
     <>
       <Topbar title="Administración" subtitle="Configura las carreras, asigna a cada coordinador las que puede atender y administra sus cuentas." />
-      <div className="content" style={{ maxWidth: 860 }}>
+      <div className="content content-wide">
         <AdminUsers
           users={users.map((u) => ({
             id: u.id,

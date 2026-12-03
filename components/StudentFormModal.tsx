@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { createStudent, updateStudent, deleteStudent } from "@/app/estudiantes/actions";
+import { deleteDialogOptions } from "@/components/DeleteStudentButton";
 import { useRouter, usePathname } from "next/navigation";
 import { MODALIDADES, ASISTENCIA_CRITICA } from "@/lib/logic";
 import { formatRut } from "@/lib/rut";
@@ -82,15 +83,10 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
 
   async function handleDelete() {
     if (!existing) return;
-    const ok = await dialog.confirm({
-      tone: "danger",
-      title: `¿Eliminar a ${existing.nombre}?`,
-      message: <>RUT {formatRut(existing.rut)}.<br />Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. <b>Esta acción no se puede deshacer.</b></>,
-      confirmText: "Eliminar",
-    });
-    if (!ok) return;
+    const motivo = await dialog.confirmWithReason(deleteDialogOptions(existing.nombre, existing.rut));
+    if (!motivo) return;
     try {
-      const r = await deleteStudent(existing.rut);
+      const r = await deleteStudent(existing.rut, motivo);
       if (!r.ok) { setError(r.message ?? "No se pudo eliminar."); return; }
     } catch {
       setError("No se pudo eliminar. Revisa tu conexión e inténtalo de nuevo.");

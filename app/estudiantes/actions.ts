@@ -241,8 +241,11 @@ export async function updateStudent(rutActual: string, formData: FormData): Prom
  * Las alertas de la pantalla "Alertas", los avisos emergentes y los correos de riesgo se calculan a partir de
  * estos datos, así que desaparecen solos. La bitácora se conserva a propósito (queda el registro de quién eliminó).
  */
-export async function deleteStudent(rut: string): Promise<StudentActionResult> {
+export async function deleteStudent(rut: string, motivo: string): Promise<StudentActionResult> {
   const scope = await requireScope();
+  // El motivo es obligatorio también en el servidor (no basta con deshabilitar el botón en pantalla).
+  const motivoLimpio = (motivo ?? "").replace(/\s+/g, " ").trim();
+  if (motivoLimpio.length < 5) return { ok: false, message: "Debes indicar el motivo de la eliminación (al menos 5 caracteres)." };
   try {
     await assertStudentAccess(scope, rut);
   } catch {
@@ -266,7 +269,7 @@ export async function deleteStudent(rut: string): Promise<StudentActionResult> {
   await registrarBitacora({
     tipo: "estudiante", accion: "eliminó",
     titulo: `Estudiante eliminado: ${actual.nombre} (${formatRut(rut)})`,
-    detalle: `Carrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es), ${actual._count.derivaciones} derivación(es), ${actual._count.materias} materia(s) y sus alertas.`,
+    detalle: `Motivo: ${motivoLimpio.slice(0, 300)}\nCarrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es), ${actual._count.derivaciones} derivación(es), ${actual._count.materias} materia(s) y sus alertas.`,
     actor: scope, studentRut: rut, studentNombre: actual.nombre,
   });
   revalidar(rut);

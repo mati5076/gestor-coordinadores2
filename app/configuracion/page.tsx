@@ -16,7 +16,7 @@ export default async function ConfiguracionPage() {
   return (
     <>
       <Topbar title="Configuración" subtitle="Preferencias de notificación de alertas." />
-      <div className="content">
+      <div className="content content-wide">
         <div className="settings-stack">
           <AlertSettingsForm
             initialEnabled={settings?.emailEnabled ?? false}

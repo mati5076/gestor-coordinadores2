@@ -117,7 +117,7 @@ export default function AtencionFormModal({
                         {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
                       </select>
                     ) : (
-                      <input name="responsable" value={responsableFijo} readOnly aria-readonly="true" style={{ background: "#f3f3f3", cursor: "not-allowed" }} title="El responsable es el coordinador con la sesión iniciada" />
+                      <input name="responsable" value={responsableFijo} readOnly aria-readonly="true" style={{ background: "var(--hover)", cursor: "not-allowed" }} title="El responsable es el coordinador con la sesión iniciada" />
                     )}
                   </div>
                 </div>
