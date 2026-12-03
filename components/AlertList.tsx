@@ -15,7 +15,7 @@ export type AlertGroup = {
   reasons: { ic: string; tipo: string; detalle: string }[];
 };
 
-type Filter = "todas" | "rojo" | "amarillo";
+export type Filter = "todas" | "rojo" | "amarillo";
 
 const SearchIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -23,8 +23,8 @@ const SearchIcon = () => (
   </svg>
 );
 
-export default function AlertList({ groups, coordinadores, sessionNombre, isAdmin }: { groups: AlertGroup[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean }) {
-  const [filter, setFilter] = useState<Filter>("todas");
+export default function AlertList({ groups, coordinadores, sessionNombre, isAdmin, initialFilter = "todas" }: { groups: AlertGroup[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; initialFilter?: Filter }) {
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState("");
 
   const counts = useMemo(

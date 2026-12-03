@@ -9,7 +9,11 @@ import TourLauncher from "@/components/TourLauncher";
 
 // Server Component: los datos se leen directamente de la base de datos en el
 // servidor con Prisma, sin necesidad de exponer una API REST intermedia.
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: { vista?: string } }) {
+  // Opciones del menú lateral: "" (resumen completo) | indicadores | estadisticas
+  const vista = searchParams.vista === "indicadores" || searchParams.vista === "estadisticas" ? searchParams.vista : "";
+  const verIndicadores = vista !== "estadisticas";
+  const verEstadisticas = vista !== "indicadores";
   const scope = await requireScope();
   const [studentsRaw, atencionesRaw] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, include: withMaterias }),
@@ -25,8 +29,9 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <Topbar title="Panel general" subtitle="Resumen de indicadores clave y estado general del proceso." action={<TourLauncher />} />
+      <Topbar title="Panel general" subtitle={vista === "indicadores" ? "Indicadores clave de riesgo, resolución y gestión." : vista === "estadisticas" ? "Gráficos, alertas prioritarias y estudiantes con más atenciones." : "Resumen de indicadores clave y estado general del proceso."} action={<TourLauncher />} />
       <div className="content">
+        {verIndicadores && (<>
         <div className="grid kpi-grid" style={{ marginBottom: 18 }} data-tour="dash-riesgo">
           <Kpi label="👥 Estudiantes en riesgo" value={k.riskDist.rojo + k.riskDist.amarillo} sub={`${k.riskDist.rojo} en riesgo alto · ${k.riskDist.amarillo} en riesgo medio`} />
           <Kpi label="📂 Casos cerrados" value={`${k.pctCerrados}%`} sub={`${k.nCerrados} de ${k.totalAtenciones} atenciones`} />
@@ -39,7 +44,9 @@ export default async function DashboardPage() {
           <Kpi label="📆 Tiempo de resolución" value={k.tiempoResolucion === null ? "—" : `${k.tiempoResolucion} días`} sub="promedio en casos cerrados" />
           <Kpi label="🔄 Reincidencia de consultas" value={`${k.tasaReincidencia}%`} sub="estudiantes con mismo tema recurrente" />
         </div>
+        </>)}
 
+        {verEstadisticas && (<>
         <div className="grid two-col" style={{ marginBottom: 18 }} data-tour="dash-graficos">
           <div className="card card-pad">
             <h3 className="section-title">Tiempo promedio por tipo de requerimiento</h3>
@@ -94,6 +101,7 @@ export default async function DashboardPage() {
             )}
           </div>
         </div>
+        </>)}
       </div>
     </>
   );

@@ -9,6 +9,9 @@ export type AtencionListRow = {
   studentRut: string;
   studentNombre: string;
   studentMatricula: string;
+  carrera: string;
+  /** Área de la carrera (vacío si aún no tiene). */
+  area: string;
   fecha: string; // YYYY-MM-DD (se muestra como dd/mm/aaaa)
   tipo: string;
   tema: string;
@@ -37,7 +40,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
       if (!q) return true;
       return (
         rutMatchesQuery(a.studentRut, q) ||
-        [a.studentNombre, a.studentRut, formatRut(a.studentRut), a.studentMatricula, a.tipo, a.tema, a.responsable, fmtDate(a.fecha)].some((v) => norm(v).includes(q))
+        [a.studentNombre, a.studentRut, formatRut(a.studentRut), a.studentMatricula, a.carrera, a.area, a.tipo, a.tema, a.responsable, fmtDate(a.fecha)].some((v) => norm(v).includes(q))
       );
     });
   }, [rows, query, estado]);
@@ -49,7 +52,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
       <div className="filters-row" style={{ marginBottom: 12 }} data-tour="aten-filtros">
         <label className="search-box">
           <SearchIcon />
-          <input type="search" placeholder="Buscar RUT, estudiante, tema…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar atenciones" />
+          <input type="search" placeholder="Buscar RUT, estudiante, carrera, tema…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar atenciones" />
         </label>
         <select className="select-sm" value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Filtrar por estado">
           <option value="todos">Todos los estados</option>
@@ -70,7 +73,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
           <div className="empty-state">Ninguna atención coincide con la búsqueda o el filtro.</div>
         ) : (
           <table>
-            <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Carrera</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th></tr></thead>
             <tbody>
               {list.map((a) => (
                 <tr key={a.id}>
@@ -79,6 +82,10 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
                     <Link href={`/estudiantes/${a.studentRut}`} style={{ color: "inherit" }}>{a.studentNombre}</Link>
                   </td>
                   <td className="muted" style={{ whiteSpace: "nowrap" }}>{formatRut(a.studentRut)}</td>
+                  <td>
+                    {a.carrera}
+                    {a.area && <div className="muted" style={{ fontSize: 11.5 }}>{a.area}</div>}
+                  </td>
                   <td>{a.tipo}</td>
                   <td>{a.tema}</td>
                   <td className="muted">{a.duracionMin} min</td>

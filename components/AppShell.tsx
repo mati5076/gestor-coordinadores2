@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import TopNav from "@/components/TopNav";
 import Sidebar from "@/components/Sidebar";
-import LogoutButton from "@/components/LogoutButton";
 import RiskAlertToasts from "@/components/RiskAlertToasts";
 import GuidedTour from "@/components/GuidedTour";
 import type { RiskyStudent } from "@/lib/risk-alerts";
@@ -23,7 +23,7 @@ export default function AppShell({
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
 
-  // En el celular el menú es un panel lateral: se cierra al cambiar de página.
+  // En el celular el menú lateral es un panel deslizable: se cierra al cambiar de página.
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
@@ -36,28 +36,25 @@ export default function AppShell({
   }, []);
 
   if (AUTH_ROUTES.includes(pathname)) {
-    // Las pantallas de login y cambio de contraseña no llevan sidebar ni barra superior.
+    // Las pantallas de login y cambio de contraseña no llevan menús.
     return <>{children}</>;
   }
 
   return (
     <div id="shell" className={navOpen ? "nav-open" : ""}>
-      {/* Barra superior: solo visible en pantallas chicas */}
-      <header className="mobile-bar">
-        <button type="button" className="icon-btn" aria-label="Abrir menú" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
-        <div className="brand-mark">SE</div>
-        <b>Seguimiento</b>
-        <span style={{ flex: 1 }} />
-        {user && <LogoutButton className="icon-btn" />}
-      </header>
+      {/* Nivel 1: módulos */}
+      <TopNav user={user} navOpen={navOpen} onToggleMenu={() => setNavOpen((o) => !o)} />
 
-      <Sidebar user={user} onNavigate={() => setNavOpen(false)} />
-      <div className="scrim" onClick={() => setNavOpen(false)} />
-      <div className="main">{children}</div>
+      <div className="shell-body">
+        {/* Nivel 2: opciones del módulo (useSearchParams exige Suspense) */}
+        <Suspense fallback={<aside className="sidebar" aria-hidden="true" />}>
+          <Sidebar user={user} onNavigate={() => setNavOpen(false)} />
+        </Suspense>
+        <div className="scrim" onClick={() => setNavOpen(false)} />
+        {/* Contenido */}
+        <div className="main">{children}</div>
+      </div>
+
       <RiskAlertToasts students={riskyStudents} />
       <GuidedTour user={user} />
     </div>

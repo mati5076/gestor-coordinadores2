@@ -7,7 +7,7 @@ import AdminUsers from "@/components/AdminUsers";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminUsuariosPage() {
+export default async function AdminUsuariosPage({ searchParams }: { searchParams: { vista?: string } }) {
   if (!(await getAdminSession())) redirect("/");
 
   const [users, carreras, studentCounts] = await Promise.all([
@@ -30,7 +30,8 @@ export default async function AdminUsuariosPage() {
             habilitado: u.habilitado,
             carreraIds: u.carreras.map((c) => c.id),
           }))}
-          carreras={carreras.map((c) => ({ id: c.id, nombre: c.nombre, estudiantes: nPorCarrera.get(c.nombre) ?? 0 }))}
+          carreras={carreras.map((c) => ({ id: c.id, nombre: c.nombre, area: c.area ?? null, estudiantes: nPorCarrera.get(c.nombre) ?? 0 }))}
+          seccion={searchParams.vista}
         />
       </div>
     </>

@@ -10,7 +10,12 @@ const RISK_ORDER: Record<RiskLevel, number> = { rojo: 0, amarillo: 1, verde: 2 }
 
 export const dynamic = "force-dynamic";
 
-export default async function AlertasPage() {
+type SP = { vista?: string };
+
+// Motivos que significan "caso pendiente": atención abierta cuyo seguimiento venció o lleva días sin movimiento (ver computeAlerts).
+const esPendiente = (tipo: string) => tipo.startsWith("Seguimiento comprometido") || tipo.startsWith("Caso sin seguimiento");
+
+export default async function AlertasPage({ searchParams }: { searchParams: SP }) {
   const scope = await requireScope();
   const [studentsRaw, atencionesRaw, coordinadores] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, include: withMaterias }),
@@ -38,12 +43,24 @@ export default async function AlertasPage() {
     return byRisk !== 0 ? byRisk : b.reasons.length - a.reasons.length; // más motivos = más urgente
   });
 
+  // Opción elegida en el menú lateral: todas | rojo | amarillo | pendientes
+  const vista = searchParams.vista === "rojo" || searchParams.vista === "amarillo" || searchParams.vista === "pendientes" ? searchParams.vista : "";
+  const visibles = vista === "pendientes" ? groups.filter((g) => g.reasons.some((r) => esPendiente(r.tipo))) : groups;
+
   const riesgoAlto = groups.filter((g) => g.risk === "rojo").length;
   const riesgoMedio = groups.filter((g) => g.risk === "amarillo").length;
 
   return (
     <>
-      <Topbar title="Alertas" subtitle="Estudiantes priorizados que requieren revisión o intervención." />
+      <Topbar
+        title="Alertas"
+        subtitle={
+          vista === "pendientes" ? "Estudiantes con casos abiertos sin seguimiento o con el seguimiento comprometido vencido."
+          : vista === "rojo" ? "Estudiantes en riesgo alto: prioridad de intervención inmediata."
+          : vista === "amarillo" ? "Estudiantes en riesgo medio: a seguir de cerca."
+          : "Estudiantes priorizados que requieren revisión o intervención."
+        }
+      />
       <div className="content">
         <div className="grid kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)", marginBottom: 18 }} data-tour="alertas-kpis">
           <div className="card kpi-card kpi-accent total">
@@ -63,7 +80,7 @@ export default async function AlertasPage() {
           </div>
         </div>
 
-        <AlertList groups={groups} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} />
+        <AlertList key={vista} groups={visibles} initialFilter={vista === "rojo" || vista === "amarillo" ? vista : "todas"} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} />
       </div>
     </>
   );

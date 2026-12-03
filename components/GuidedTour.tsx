@@ -52,14 +52,19 @@ function buildSteps(isAdmin: boolean): Step[] {
       body: <>En un par de minutos te llevo por cada sección y te muestro dónde está cada cosa. Avanza con <b>Siguiente</b> o con las flechas del teclado, y omítelo cuando quieras. Podrás repetirlo siempre desde el Panel general.</>,
     },
     {
-      id: "menu", route: "/", target: t("nav"), placement: "right", openNav: true,
-      title: "Menú lateral",
-      body: <>Desde aquí te mueves por toda la página: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b> y <b>Bitácora</b>.</>}</>,
+      id: "menu", route: "/", target: t("nav"), placement: "bottom", openNav: false,
+      title: "Barra superior: los módulos",
+      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b> y <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo.</>,
+    },
+    {
+      id: "submenu", route: "/", target: t("subnav"), placement: "right", openNav: true,
+      title: "Menú lateral: las opciones del módulo",
+      body: <>Cambia solo según el módulo elegido arriba. En <b>Estudiantes</b> y <b>Atenciones</b> puedes ver la información <b>por área</b>, <b>por carrera</b> y por estudiante. Con el botón de las flechas lo contraes o lo expandes.</>,
     },
     {
       id: "cuenta", route: "/", target: t("user"), placement: "right", openNav: true,
       title: "Tu cuenta",
-      body: <>Abajo ves con qué usuario iniciaste sesión. El botón de la derecha cierra tu sesión.</>,
+      body: <>Abajo del menú lateral ves con qué usuario iniciaste sesión. El botón de la derecha cierra tu sesión.</>,
     },
     {
       id: "kpis", route: "/", target: t("dash-riesgo"), placement: "bottom",
@@ -200,7 +205,7 @@ function placePopover(box: Box | null, pref: Placement, pw: number, ph: number, 
 /** Borde inferior de la barra fija de arriba (la del celular o la del título), para no dejar el foco tapado. */
 function stickyBottom(): number {
   let b = 0;
-  document.querySelectorAll<HTMLElement>(".mobile-bar, .topbar").forEach((el) => {
+  document.querySelectorAll<HTMLElement>(".topnav, .topbar").forEach((el) => {
     if (getComputedStyle(el).position === "sticky") b = Math.max(b, el.getBoundingClientRect().bottom);
   });
   return b;
@@ -209,7 +214,7 @@ function stickyBottom(): number {
 /** A qué altura hay que desplazar la página para que el elemento del paso quede bien a la vista junto a su tarjeta. */
 function scrollGoal(el: Element, placement: Placement, popH: number): number | null {
   // Lo que está en el menú lateral o en la barra del título no necesita desplazar (salvo volver arriba).
-  if (el.closest(".sidebar")) return null;
+  if (el.closest(".sidebar, .topnav")) return null;
   if (el.closest(".topbar")) return 0;
   const vh = window.innerHeight;
   const top = stickyBottom();

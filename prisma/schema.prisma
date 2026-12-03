@@ -46,6 +46,10 @@ model User {
 model Carrera {
   id            String   @id @default(cuid())
   nombre        String   @unique
+  // Área a la que pertenece la carrera (ej. "Informática y Telecomunicaciones"). La asigna el administrador
+  // en Administración → Carreras. Es opcional: sin área, la carrera aparece como "Sin área asignada".
+  // Alimenta la navegación "por área" de Estudiantes y Atenciones (el área de un estudiante es la de su carrera).
+  area          String?
   createdAt     DateTime @default(now())
   coordinadores User[]
 }

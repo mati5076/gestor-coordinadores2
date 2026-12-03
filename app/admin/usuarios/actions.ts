@@ -122,6 +122,32 @@ export async function createCarreraAction(_prev: CrearState, formData: FormData)
   return { ok: true, message: `Carrera "${nombre}" agregada.` };
 }
 
+/** Asigna (o quita, si viene vacía) el área de una carrera. Alimenta la navegación "por área" de Estudiantes y Atenciones. */
+export async function setCarreraAreaAction(carreraId: string, area: string): Promise<CrearState> {
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
+  const limpia = String(area ?? "").replace(/\s+/g, " ").trim();
+  if (limpia.length > 80) return { ok: false, message: "El nombre del área es demasiado largo (máx. 80 caracteres)." };
+  const carrera = await prisma.carrera.findUnique({ where: { id: carreraId } });
+  if (!carrera) return { ok: false, message: "Carrera no encontrada." };
+
+  // Si ya existe un área escrita igual pero con otras mayúsculas, se reutiliza esa para no duplicar áreas.
+  let final: string | null = limpia || null;
+  if (final) {
+    const otras = await prisma.carrera.findMany({ where: { area: { not: null } }, select: { area: true }, distinct: ["area"] });
+    final = otras.find((o) => o.area && o.area.toLowerCase() === final!.toLowerCase())?.area ?? final;
+  }
+  await prisma.carrera.update({ where: { id: carreraId }, data: { area: final } });
+  await registrarBitacora({
+    tipo: "carrera", accion: "actualizó",
+    titulo: final ? `Área de la carrera ${carrera.nombre}: ${final}` : `Se quitó el área de la carrera ${carrera.nombre}`,
+    detalle: carrera.area ? `Antes: ${carrera.area}.` : "Antes: sin área.",
+    actor: admin,
+  });
+  revalidarCarreras();
+  return { ok: true, message: final ? `"${carrera.nombre}" ahora pertenece al área "${final}".` : `"${carrera.nombre}" quedó sin área.` };
+}
+
 /** Elimina una carrera del catálogo. No se puede si hay estudiantes en ella (se perderían de la vista de los coordinadores). */
 export async function deleteCarreraAction(carreraId: string): Promise<CrearState> {
   const admin = await getAdminSession();

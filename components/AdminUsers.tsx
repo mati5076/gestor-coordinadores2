@@ -2,10 +2,11 @@
 import { useRef, useState, useTransition } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { fmtDate } from "@/components/ui";
-import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCoordinatorCarrerasAction, type CrearState } from "@/app/admin/usuarios/actions";
+import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, type CrearState } from "@/app/admin/usuarios/actions";
 
 export type UserRow = { id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[] };
-export type CarreraRow = { id: string; nombre: string; estudiantes: number };
+export type CarreraRow = { id: string; nombre: string; area: string | null; estudiantes: number };
+export type AdminSeccion = "carreras" | "coordinadores" | "nuevo" | "cuentas";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -25,22 +26,40 @@ function Notice({ state }: { state: CrearState }) {
 }
 
 
-/** Panel desplegable: se abre y cierra con el título. */
-function Panel({ title, sub, defaultOpen = true, children }: { title: string; sub?: string; defaultOpen?: boolean; children: React.ReactNode }) {
+/** Tarjeta de una sección de Administración. La sección visible la elige el menú lateral (?vista=…). */
+function Panel({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <details className="card acc" open={defaultOpen}>
-      <summary>
-        <span>
-          <b className="acc-title">{title}</b>
-          {sub && <span className="acc-sub">{sub}</span>}
-        </span>
-      </summary>
-      <div className="acc-body">{children}</div>
-    </details>
+    <section className="card card-pad">
+      <h3 className="section-title" style={{ fontSize: 16 }}>{title}</h3>
+      {sub && <p className="section-sub">{sub}</p>}
+      <div>{children}</div>
+    </section>
+  );
+}
+
+/** Una carrera con su área editable (se guarda con el botón o con Enter) y el botón para eliminarla. */
+function CarreraFila({ c, pending, onDelete }: { c: CarreraRow; pending: boolean; onDelete: () => void }) {
+  const [area, setArea] = useState(c.area ?? "");
+  const [state, setState] = useState<CrearState>();
+  const [saving, startSave] = useTransition();
+  const cambio = area.trim() !== (c.area ?? "");
+  const guardar = () => startSave(async () => setState(await setCarreraAreaAction(c.id, area)));
+  return (
+    <div className="carrera-row">
+      <span className="cr-name">{c.nombre} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>· {c.estudiantes} est.</span></span>
+      <input
+        list="areas-existentes" value={area} placeholder="Área (ej. Informática y Telecomunicaciones)" aria-label={`Área de ${c.nombre}`} autoComplete="off"
+        onChange={(e) => setArea(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cambio) { e.preventDefault(); guardar(); } }}
+      />
+      <button type="button" className="btn btn-primary btn-sm" disabled={saving || !cambio} onClick={guardar}>{saving ? "Guardando…" : "Guardar área"}</button>
+      <button type="button" className="chip-x" aria-label={`Eliminar ${c.nombre}`} title="Eliminar carrera" disabled={pending} onClick={onDelete}>✕</button>
+      {state && <div style={{ flex: "1 0 100%" }}><Notice state={state} /></div>}
+    </div>
   );
 }
 
 function CarrerasPanel({ carreras }: { carreras: CarreraRow[] }) {
+  const areas = [...new Set(carreras.map((c) => c.area).filter((a): a is string => !!a))].sort((a, b) => a.localeCompare(b, "es"));
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
     const r = await createCarreraAction(prev, fd);
@@ -53,7 +72,7 @@ function CarrerasPanel({ carreras }: { carreras: CarreraRow[] }) {
   return (
     <>
       <p className="section-sub" style={{ marginTop: 0 }}>
-        Estas carreras aparecen en la lista desplegable al crear o editar estudiantes y son las que puedes asignar a cada coordinador.
+        Estas carreras aparecen en la lista desplegable al crear o editar estudiantes y son las que puedes asignar a cada coordinador. El <b>área</b> agrupa carreras para navegar por Estudiantes y Atenciones.
       </p>
       <form ref={formRef} action={action} style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 12 }}>
         <input required name="nombre" placeholder="Ej: Ingeniería en Telecomunicaciones" autoComplete="off" style={{ flex: "1 1 260px", border: "1px solid var(--line)", borderRadius: 8, padding: "9px 11px" }} />
@@ -63,25 +82,16 @@ function CarrerasPanel({ carreras }: { carreras: CarreraRow[] }) {
       {carreras.length === 0 ? (
         <div className="empty-state">Aún no hay carreras. Agrega la primera.</div>
       ) : (
-        <div className="chip-list">
+        <div>
+          <datalist id="areas-existentes">{areas.map((a) => <option key={a} value={a} />)}</datalist>
+          {carreras.some((c) => !c.area) && (
+            <div className="notice notice-warn">Las carreras sin área aparecen como «Sin área asignada» en Estudiantes → por área y Atenciones → por área.</div>
+          )}
           {carreras.map((c) => (
-            <span className="carrera-chip" key={c.id}>
-              {c.nombre}
-              <span className="muted" style={{ fontSize: 11.5 }}>{c.estudiantes} est.</span>
-              <button
-                type="button"
-                className="chip-x"
-                aria-label={`Eliminar ${c.nombre}`}
-                title="Eliminar carrera"
-                disabled={pending}
-                onClick={() => {
-                  if (!confirm(`¿Eliminar la carrera "${c.nombre}"? Se quitará también de los coordinadores que la tengan asignada.`)) return;
-                  start(async () => setDelState(await deleteCarreraAction(c.id)));
-                }}
-              >
-                ✕
-              </button>
-            </span>
+            <CarreraFila key={c.id} c={c} pending={pending} onDelete={() => {
+              if (!confirm(`¿Eliminar la carrera "${c.nombre}"? Se quitará también de los coordinadores que la tengan asignada.`)) return;
+              start(async () => setDelState(await deleteCarreraAction(c.id)));
+            }} />
           ))}
         </div>
       )}
@@ -114,7 +124,7 @@ function CoordinadorCarreras({ user, carreras }: { user: UserRow; carreras: Carr
       </summary>
       <div className="coord-body">
         {carreras.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>Primero agrega carreras en la sección de arriba.</p>
+          <p className="muted" style={{ margin: 0 }}>Primero agrega carreras en la sección «Carreras».</p>
         ) : (
           <>
             <div className="check-grid">
@@ -140,7 +150,8 @@ function CoordinadorCarreras({ user, carreras }: { user: UserRow; carreras: Carr
   );
 }
 
-export default function AdminUsers({ users, carreras }: { users: UserRow[]; carreras: CarreraRow[] }) {
+export default function AdminUsers({ users, carreras, seccion }: { users: UserRow[]; carreras: CarreraRow[]; seccion?: string }) {
+  const sec: AdminSeccion = seccion === "coordinadores" || seccion === "nuevo" || seccion === "cuentas" ? seccion : "carreras";
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
     const r = await createCoordinatorAction(prev, fd);
@@ -153,24 +164,24 @@ export default function AdminUsers({ users, carreras }: { users: UserRow[]; carr
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <Panel title="Carreras" sub={`${carreras.length} en el catálogo · alimentan la lista desplegable de estudiantes`}>
+      {sec === "carreras" && <Panel title="Carreras" sub={`${carreras.length} en el catálogo · alimentan la lista desplegable de estudiantes`}>
         <CarrerasPanel carreras={carreras} />
-      </Panel>
+      </Panel>}
 
-      <Panel title="Carreras que atiende cada coordinador" sub="Cada coordinador solo ve a los estudiantes de las carreras que le asignes">
+      {sec === "coordinadores" && <Panel title="Carreras que atiende cada coordinador" sub="Cada coordinador solo ve a los estudiantes de las carreras que le asignes">
         {coordinadores.length === 0 ? (
-          <div className="empty-state">Aún no hay coordinadores. Crea el primero más abajo.</div>
+          <div className="empty-state">Aún no hay coordinadores. Crea el primero en «Nuevo coordinador».</div>
         ) : (
           <div className="coord-list">
             {coordinadores.map((u) => <CoordinadorCarreras key={u.id} user={u} carreras={carreras} />)}
           </div>
         )}
-      </Panel>
+      </Panel>}
 
-      <Panel title="Nuevo coordinador" sub="Crea la cuenta y envíale el enlace para definir su contraseña" defaultOpen={false}>
+      {sec === "nuevo" && <Panel title="Nuevo coordinador" sub="Crea la cuenta y envíale el enlace para definir su contraseña">
         <p className="section-sub" style={{ marginTop: 0 }}>
           Se crea la cuenta y se le envía un correo con un enlace para que defina su propia contraseña. Solo correos <b>@inacapmail.cl</b>.
-          Después asígnale sus carreras en la sección de arriba.
+          Después asígnale sus carreras en «Carreras por coordinador».
         </p>
         <form ref={formRef} action={action}>
           <div className="field-row">
@@ -188,9 +199,9 @@ export default function AdminUsers({ users, carreras }: { users: UserRow[]; carr
             <SubmitButton />
           </div>
         </form>
-      </Panel>
+      </Panel>}
 
-      <Panel title={`Cuentas (${users.length})`} sub="Habilita, deshabilita o reenvía el enlace de contraseña">
+      {sec === "cuentas" && <Panel title={`Cuentas (${users.length})`} sub="Habilita, deshabilita o reenvía el enlace de contraseña">
         <div style={{ overflowX: "auto" }}>
           <table>
             <thead>
@@ -240,7 +251,7 @@ export default function AdminUsers({ users, carreras }: { users: UserRow[]; carr
           </table>
         </div>
         {rowState && <div style={{ marginTop: 12 }}><Notice state={rowState.state} /></div>}
-      </Panel>
+      </Panel>}
     </div>
   );
 }

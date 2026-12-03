@@ -1,0 +1,118 @@
+// ============================================================================
+// Navegación de dos niveles.
+//   · NAVBAR SUPERIOR  = los módulos (NAV_MODULES).
+//   · MENÚ LATERAL     = las opciones del módulo activo (module.sub).
+// Cada opción lateral es una "vista" del módulo y viaja en la dirección como ?vista=…
+// (la primera opción de cada módulo no lleva parámetro: es la vista por defecto).
+// Este archivo es puro (sin imports de servidor) para poder usarse en componentes cliente.
+// ============================================================================
+
+export type IconName =
+  | "grid" | "users" | "user" | "userPlus" | "userCheck" | "edit" | "bell" | "sliders" | "shield" | "fileText"
+  | "layers" | "book" | "activity" | "barChart" | "pieChart" | "clock" | "checkCircle" | "alert" | "flag"
+  | "mail" | "inbox" | "list" | "key" | "menu" | "chevronsLeft" | "chevronsRight" | "search" | "folder" | "trendingUp" | "history";
+
+export type SubItem = { vista: string; label: string; icon: IconName };
+
+export type NavModule = {
+  key: string;
+  label: string;
+  href: string;
+  icon: IconName;
+  /** Solo la cuenta administradora ve este módulo (igual que antes). */
+  adminOnly?: boolean;
+  /** ¿Esta ruta pertenece al módulo? (incluye subrutas, p. ej. la ficha /estudiantes/[rut]) */
+  match: (pathname: string) => boolean;
+  /** Título del bloque lateral y sus opciones. */
+  sideTitle: string;
+  sub: SubItem[];
+};
+
+export const NAV_MODULES: NavModule[] = [
+  {
+    key: "panel", label: "Panel general", href: "/", icon: "grid", sideTitle: "Panel general",
+    match: (p) => p === "/",
+    sub: [
+      { vista: "", label: "Resumen general", icon: "grid" },
+      { vista: "indicadores", label: "Indicadores", icon: "activity" },
+      { vista: "estadisticas", label: "Estadísticas", icon: "barChart" },
+    ],
+  },
+  {
+    key: "estudiantes", label: "Estudiantes", href: "/estudiantes", icon: "users", sideTitle: "Estudiantes",
+    match: (p) => p === "/estudiantes" || p.startsWith("/estudiantes/"),
+    sub: [
+      { vista: "", label: "Todos los estudiantes", icon: "users" },
+      { vista: "area", label: "Estudiantes por área", icon: "layers" },
+      { vista: "carrera", label: "Estudiantes por carrera", icon: "book" },
+      { vista: "con-atenciones", label: "Atenciones de estudiantes", icon: "edit" },
+    ],
+  },
+  {
+    key: "atenciones", label: "Atenciones", href: "/atenciones", icon: "edit", sideTitle: "Atenciones",
+    match: (p) => p === "/atenciones" || p.startsWith("/atenciones/"),
+    sub: [
+      { vista: "", label: "Todas las atenciones", icon: "list" },
+      { vista: "area", label: "Por área", icon: "layers" },
+      { vista: "carrera", label: "Por carrera", icon: "book" },
+      { vista: "estudiante", label: "Por estudiante", icon: "user" },
+      { vista: "estado", label: "Por estado", icon: "inbox" },
+    ],
+  },
+  {
+    key: "alertas", label: "Alertas", href: "/alertas", icon: "bell", sideTitle: "Alertas",
+    match: (p) => p === "/alertas",
+    // El riesgo "bajo" (verde) no genera alertas, por eso no hay una opción para él.
+    sub: [
+      { vista: "", label: "Todas las alertas", icon: "bell" },
+      { vista: "rojo", label: "Riesgo alto", icon: "alert" },
+      { vista: "amarillo", label: "Riesgo medio", icon: "flag" },
+      { vista: "pendientes", label: "Alertas pendientes", icon: "clock" },
+    ],
+  },
+  {
+    key: "configuracion", label: "Configuración", href: "/configuracion", icon: "sliders", sideTitle: "Configuración",
+    match: (p) => p === "/configuracion",
+    // Hoy la única configuración real es el aviso de alertas por correo.
+    sub: [{ vista: "", label: "Notificaciones de alertas", icon: "mail" }],
+  },
+  {
+    key: "administracion", label: "Administración", href: "/admin/usuarios", icon: "shield", adminOnly: true, sideTitle: "Administración",
+    match: (p) => p === "/admin/usuarios",
+    sub: [
+      { vista: "", label: "Carreras", icon: "book" },
+      { vista: "coordinadores", label: "Carreras por coordinador", icon: "userCheck" },
+      { vista: "nuevo", label: "Nuevo coordinador", icon: "userPlus" },
+      { vista: "cuentas", label: "Cuentas de usuarios", icon: "key" },
+    ],
+  },
+  {
+    key: "bitacora", label: "Bitácora", href: "/admin/bitacora", icon: "fileText", adminOnly: true, sideTitle: "Bitácora",
+    match: (p) => p === "/admin/bitacora",
+    sub: [
+      { vista: "", label: "Actividad reciente", icon: "history" },
+      { vista: "usuarios", label: "Registros por usuario", icon: "users" },
+      { vista: "acciones", label: "Historial de acciones", icon: "list" },
+    ],
+  },
+];
+
+export const modulesFor = (isAdmin: boolean) => NAV_MODULES.filter((m) => !m.adminOnly || isAdmin);
+
+export const moduleForPath = (pathname: string): NavModule | undefined => NAV_MODULES.find((m) => m.match(pathname));
+
+export const subHref = (m: NavModule, vista: string) => (vista ? `${m.href}?vista=${encodeURIComponent(vista)}` : m.href);
+
+/** Opción lateral activa: la que coincide con ?vista=; si la vista no existe, la primera (por defecto). */
+export function activeVista(m: NavModule, vista: string | null | undefined): string {
+  const v = vista ?? "";
+  return m.sub.some((s) => s.vista === v) ? v : "";
+}
+
+/** Arma una dirección con parámetros, omitiendo los vacíos. */
+export function buildHref(path: string, params: Record<string, string | undefined | null>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `${path}?${s}` : path;
+}

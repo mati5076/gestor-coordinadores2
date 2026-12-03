@@ -1,57 +1,71 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
+import Icon from "@/components/Icon";
 import { initials } from "@/components/ui";
+import { moduleForPath, activeVista, subHref } from "@/lib/nav";
 import type { SessionUser } from "@/components/AppShell";
 
-const NAV_ITEMS = [
-  { href: "/", ic: "◧", label: "Panel general" },
-  { href: "/estudiantes", ic: "◍", label: "Estudiantes" },
-  { href: "/atenciones", ic: "✎", label: "Atenciones" },
-  { href: "/alertas", ic: "⚑", label: "Alertas" },
-  { href: "/configuracion", ic: "⚙", label: "Configuración" },
-  // Derivaciones y Reportes siguen exactamente el mismo patrón que
-  // /atenciones: una page.tsx server component + actions.ts con "use server".
-  // Duplica esas dos carpetas para completarlos (ver README).
-];
+const COLLAPSE_KEY = "sidebar-collapsed";
 
-// Solo se muestra a la cuenta administradora.
-const ADMIN_ITEMS = [
-  { href: "/admin/usuarios", ic: "☰", label: "Administración" },
-  { href: "/admin/bitacora", ic: "☷", label: "Bitácora" },
-];
-
+/**
+ * NAVBAR LATERAL (secundario): cambia solo según el módulo elegido en la barra superior.
+ * Se puede contraer (solo iconos); el perfil del usuario queda siempre abajo.
+ */
 export default function Sidebar({ user, onNavigate }: { user: SessionUser | null; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const items = user?.isAdmin ? [...NAV_ITEMS, ...ADMIN_ITEMS] : NAV_ITEMS;
+  const params = useSearchParams();
+  const mod = moduleForPath(pathname);
+  const vista = mod ? activeVista(mod, params.get("vista")) : "";
+
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1"); } catch { /* sin almacenamiento: queda expandido */ }
+  }, []);
+  const toggle = () =>
+    setCollapsed((c) => {
+      try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* idem */ }
+      return !c;
+    });
+
   return (
-    <div className="sidebar" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="brand">
-        <div className="brand-mark">SE</div>
-        <div className="brand-text">
-          <b>Seguimiento</b>
-          <span>Atención estudiantil</span>
-        </div>
+    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`} aria-label="Menú de la sección">
+      <div className="side-head">
+        {mod && (
+          <span className="side-title">
+            <Icon name={mod.icon} size={16} />
+            <span className="side-label">{mod.sideTitle}</span>
+          </span>
+        )}
+        <button type="button" className="side-collapse" onClick={toggle} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} title={collapsed ? "Expandir menú" : "Contraer menú"}>
+          <Icon name={collapsed ? "chevronsRight" : "chevronsLeft"} size={17} />
+        </button>
       </div>
-      <nav className="nav" style={{ flex: 1 }} data-tour="nav">
-        {items.map((n) => (
-          <Link key={n.href} href={n.href} onClick={onNavigate} className={`nav-item ${pathname === n.href ? "active" : ""}`}>
-            <span style={{ width: 18, textAlign: "center" }}>{n.ic}</span>
-            <span>{n.label}</span>
-          </Link>
-        ))}
+
+      <nav className="side-nav" data-tour="subnav">
+        {mod?.sub.map((s) => {
+          const on = vista === s.vista;
+          return (
+            <Link key={s.vista || "base"} href={subHref(mod, s.vista)} onClick={onNavigate} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
+              <Icon name={s.icon} size={18} />
+              <span className="side-label">{s.label}</span>
+            </Link>
+          );
+        })}
       </nav>
+
       {user && (
         <div className="user-badge" data-tour="user">
-          <div className="avatar">{initials(user.nombre)}</div>
-          <div className="user-badge-text">
+          <div className="avatar" title={user.nombre}>{initials(user.nombre)}</div>
+          <div className="user-badge-text side-label">
             <b>{user.nombre}</b>
             <span>{user.email}</span>
           </div>
           <LogoutButton className="logout-btn" />
         </div>
       )}
-    </div>
+    </aside>
   );
 }
