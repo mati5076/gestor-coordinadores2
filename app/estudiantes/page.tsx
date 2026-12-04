@@ -1,3 +1,4 @@
+import { msToMinutes, timeToSeg } from "@/lib/duration";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { computeRisk } from "@/lib/logic";
@@ -105,7 +106,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
   // Sin permiso de exportar, ni siquiera se envían al navegador los datos extra que solo usa la exportación (las atenciones).
   const atRows: AtencionRow[] = !scope.permisos.exportar ? [] : atencionesRaw.map((a) => ({
     studentRut: a.studentRut, fecha: a.fecha.toISOString().slice(0, 10), responsable: a.responsable, tipo: a.tipo, tema: a.tema,
-    duracionMin: a.duracionMin, estado: a.estado, resueltoPrimerContacto: a.resueltoPrimerContacto,
+    duracionMin: msToMinutes(timeToSeg(a.duracion) * 1000), estado: a.estado, resueltoPrimerContacto: a.resueltoPrimerContacto,
     fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
     fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, tiempoCierreSeg: a.tiempoCierreSeg, observaciones: a.observaciones, acuerdos: a.acuerdos,
   }));

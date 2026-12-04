@@ -1,19 +1,18 @@
 import { prisma } from "@/lib/prisma";
-import { computeKPIs, computeAlerts } from "@/lib/logic";
-import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import { calcularPanel } from "@/lib/panel";
+import { fmtMin } from "@/lib/duration";
 import { requireScope, getScopeForUser } from "@/lib/scope";
 import { isAdminEmail } from "@/lib/auth";
 import { PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import { buildHref } from "@/lib/nav";
 import { Topbar } from "@/components/ui";
-import { TipoDuracionChart, EstadoCasosChart, AlertasChart, TopEstudiantesChart, type AlertaTipoRow } from "@/components/DashboardCharts";
+import { TipoDuracionChart, EstadoCasosChart, AlertasChart, TopEstudiantesChart } from "@/components/DashboardCharts";
 import HrefSelect from "@/components/HrefSelect";
 import Link from "next/link";
 import TourLauncher from "@/components/TourLauncher";
+import DescargaReporte from "@/components/DescargaReporte";
 
 export const dynamic = "force-dynamic";
-
-const mismo = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
 // Server Component: los datos se leen directamente de la base de datos en el
 // servidor con Prisma, sin necesidad de exponer una API REST intermedia.
@@ -42,33 +41,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const individual = !!objetivo || !scope.isAdmin; // panel de un coordinador (propio o consultado por el administrador)
   const dueno = objetivo?.nombre ?? scope.nombre;
 
-  const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany({ where: alcance.studentWhere, include: withMaterias }),
-    prisma.atencion.findMany({ where: alcance.atencionWhere }),
-  ]);
-
-  // Normalizamos fechas a "YYYY-MM-DD" para que coincidan con lib/logic.ts
-  const students = studentsRaw.map(toStudentDTO);
-  const todas = atencionesRaw.map(toAtencionDTO);
-  // Las métricas de atención de un coordinador salen de lo que él atendió; el riesgo de cada estudiante se calcula con todos sus casos abiertos.
-  const propias = individual ? todas.filter((a) => mismo(a.responsable, dueno)) : todas;
-
-  const k = computeKPIs(students, propias);
-  const riesgo = individual ? computeKPIs(students, todas).riskDist : k.riskDist;
-  const alerts = computeAlerts(students, todas);
+  // Mismo cálculo que usan los reportes descargables (lib/panel.ts).
+  const { k, riesgo, alerts, alertasPorTipo } = await calcularPanel(alcance, individual, dueno);
 
   // Bloques que el administrador le ocultó a este coordinador.
   const ocultos = new Set<PanelClave>(alcance.permisos.panelOcultos);
   const ver = (c: PanelClave) => !ocultos.has(c);
 
-  // Alertas agrupadas por tipo y nivel de riesgo para el gráfico.
-  const porTipo = new Map<string, AlertaTipoRow>();
-  for (const a of alerts) {
-    const fila = porTipo.get(a.tipo) ?? { tipo: a.tipo, alto: 0, medio: 0 };
-    if (a.risk === "rojo") fila.alto++; else fila.medio++;
-    porTipo.set(a.tipo, fila);
-  }
-  const alertasPorTipo = [...porTipo.values()].sort((x, y) => y.alto + y.medio - (x.alto + x.medio));
   const alertasHref = scope.isAdmin ? "/alertas?vista=riesgo" : "/alertas";
 
   const indicadores1 = [
@@ -78,7 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   ].filter(Boolean);
   const indicadores2 = [
     ver("atencionesPorEstudiante") && <Kpi key="ape" label="📈 Atenciones por estudiante" value={k.promAtencionesPorEstudiante.toFixed(1)} sub={`promedio · ${k.totalAtenciones} ${individual ? (objetivo ? "atenciones de este coordinador" : "atenciones tuyas") : "atenciones totales"}`} />,
-    ver("tiempoPromedio") && <Kpi key="tp" label="⏱ Tiempo promedio de atención" value={`${k.tiempoPromedioGeneral} min`} sub="promedio general por atención" />,
+    ver("tiempoPromedio") && <Kpi key="tp" label="⏱ Tiempo promedio de atención" value={fmtMin(k.tiempoPromedioGeneral)} sub="promedio general por atención" />,
     ver("reincidencia") && <Kpi key="re" label="🔄 Reincidencia de consultas" value={`${k.tasaReincidencia}%`} sub="estudiantes con mismo tema recurrente" />,
   ].filter(Boolean);
   const hayIndicadores = indicadores1.length + indicadores2.length > 0;
@@ -105,7 +84,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
 
   return (
     <>
-      <Topbar title="Panel general" subtitle={subtitulo} action={<div className="topbar-actions" style={{ alignItems: "center" }}>{filtro}<TourLauncher /></div>} />
+      <Topbar title="Panel general" subtitle={subtitulo} action={<div className="topbar-actions" style={{ alignItems: "center" }}>{filtro}{scope.isAdmin && <DescargaReporte coordinador={objetivo ? objetivo.id : "global"} />}<TourLauncher /></div>} />
       <div className="content">
         {objetivo && (
           <div className="notice notice-ok" style={{ marginTop: 0 }}>

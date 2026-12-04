@@ -11,9 +11,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function requireSession() {
   if (!(await getSession())) throw new Error("No autorizado");
 }
+/** Configuración es solo del administrador (los coordinadores ya no la ven). */
+async function requireAdminConfig() {
+  if (!(await getAdminSession())) throw new Error("Solo el administrador puede cambiar la configuración.");
+}
 
 export async function saveAlertSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  await requireAdminConfig();
   const emailEnabled = formData.get("emailEnabled") === "on";
   const coordinatorEmail = String(formData.get("coordinatorEmail") || "").trim();
   if (emailEnabled && !EMAIL_RE.test(coordinatorEmail)) {
@@ -29,7 +33,7 @@ export async function saveAlertSettings(_prev: ActionState, formData: FormData):
 }
 
 export async function sendTestEmail(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  await requireAdminConfig();
   const to = String(formData.get("coordinatorEmail") || "").trim();
   if (!EMAIL_RE.test(to)) return { ok: false, message: "Ingresa un correo válido antes de probar." };
   if (!isSmtpConfigured()) return { ok: false, message: "SMTP no configurado en el servidor (.env)." };
@@ -82,7 +86,7 @@ export async function sendAlertsToAllCoordinators(): Promise<ActionState> {
 
 /** Envía todas las alertas vigentes ahora mismo, aunque ya se hayan avisado antes. */
 export async function resendAllAlerts(): Promise<ActionState> {
-  await requireSession();
+  await requireAdminConfig();
   const r = await sendRiskAlertEmail({ force: true });
   return { ok: r.ok, message: r.message };
 }

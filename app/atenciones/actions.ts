@@ -7,7 +7,7 @@ import { coordinadoresDeCarrera } from "@/lib/logic";
 import { registrarBitacora, recortar } from "@/lib/bitacora";
 import { fmtDate } from "@/lib/dates";
 import { formatRut } from "@/lib/rut";
-import { fmtSegundos } from "@/lib/duration";
+import { fmtSegundos, segToTime, segToHHMMSS, timeToSeg, hhmmssToSeg } from "@/lib/duration";
 
 export type AtencionActionResult = { ok: boolean; message?: string };
 
@@ -24,11 +24,11 @@ async function validarResponsable(scope: Scope, studentRut: string, responsable:
   return eligibles.includes(responsable) ? null : "Ese coordinador no atiende la carrera del estudiante.";
 }
 
-/** Segundos exactos del cronómetro que manda el formulario (0 – 24 h). null si no vienen o no son un número. */
+/** Segundos exactos del cronómetro que manda el formulario (0 – 23:59:59, el límite del tipo `time`). null si no vienen o no son un número. */
 function parseSegundos(v: FormDataEntryValue | null): number | null {
   if (v === null || String(v).trim() === "") return null;
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(86_400, Math.max(0, Math.round(n))) : null;
+  return Number.isFinite(n) ? Math.min(86_399, Math.max(0, Math.round(n))) : null;
 }
 
 const revalidar = () => {
@@ -49,7 +49,8 @@ export async function createAtencion(formData: FormData): Promise<AtencionAction
 
   const estado = String(formData.get("estado"));
   // Valor exacto del cronómetro (en segundos). Si el caso nace ya cerrado, ese valor queda congelado como tiempo de cierre.
-  const duracionSeg = parseSegundos(formData.get("duracionSeg"));
+  // Se guarda en la columna `duracion` (tipo time, HH:MM:SS).
+  const duracionSeg = parseSegundos(formData.get("duracionSeg")) ?? hhmmssToSeg(formData.get("duracion")) ?? 0;
   const creada = await prisma.atencion.create({
     data: {
       studentRut,
@@ -57,9 +58,8 @@ export async function createAtencion(formData: FormData): Promise<AtencionAction
       responsable,
       tipo: String(formData.get("tipo")),
       tema: String(formData.get("tema")),
-      duracionMin: Number(formData.get("duracionMin") || 0),
-      duracionSeg,
-      tiempoCierreSeg: estado === "cerrado" ? duracionSeg ?? 0 : null,
+      duracion: segToTime(duracionSeg),
+      tiempoCierreSeg: estado === "cerrado" ? duracionSeg : null,
       observaciones: String(formData.get("observaciones") || "") || null,
       acuerdos: String(formData.get("acuerdos") || "") || null,
       estado,
@@ -74,7 +74,7 @@ export async function createAtencion(formData: FormData): Promise<AtencionAction
     titulo: `Nueva atención ${creada.tipo.toLowerCase()} a ${creada.student.nombre} (${formatRut(studentRut)})`,
     detalle: [
       `Tema: ${creada.tema}`,
-      `Fecha: ${fmtDate(creada.fecha.toISOString())} · ${creada.duracionSeg !== null ? fmtSegundos(creada.duracionSeg) : `${creada.duracionMin} min`} · Responsable: ${creada.responsable} · Estado: ${creada.estado}`,
+      `Fecha: ${fmtDate(creada.fecha.toISOString())} · ${fmtSegundos(timeToSeg(creada.duracion))} · Responsable: ${creada.responsable} · Estado: ${creada.estado}`,
       creada.estado === "cerrado" && `Tiempo registrado al cerrar: ${fmtSegundos(creada.tiempoCierreSeg)}`,
       creada.observaciones && `Observaciones: ${recortar(creada.observaciones)}`,
       creada.acuerdos && `Acuerdos: ${recortar(creada.acuerdos)}`,
@@ -102,7 +102,8 @@ export async function updateAtencion(id: string, formData: FormData): Promise<At
     responsable,
     tipo: String(formData.get("tipo")),
     tema: String(formData.get("tema")),
-    duracionMin: Number(formData.get("duracionMin") || 0),
+    // Hora (HH:MM:SS) del campo de tiempo; si no es válida se conserva la que ya tenía.
+    duracion: segToTime(hhmmssToSeg(formData.get("duracion")) ?? timeToSeg(current.duracion)),
     observaciones: String(formData.get("observaciones") || "") || null,
     acuerdos: String(formData.get("acuerdos") || "") || null,
     estado,
@@ -143,7 +144,7 @@ export async function updateAtencion(id: string, formData: FormData): Promise<At
   cmp("Tipo", current.tipo, nuevos.tipo);
   cmp("Tema", current.tema, nuevos.tema);
   cmp("Fecha", fmtDate(dia(current.fecha) ?? undefined), fmtDate(dia(nuevos.fecha) ?? undefined));
-  cmp("Duración (min)", current.duracionMin, nuevos.duracionMin);
+  cmp("Duración (HH:MM:SS)", segToHHMMSS(timeToSeg(current.duracion)), segToHHMMSS(timeToSeg(nuevos.duracion)));
   cmp("Seguimiento comprometido", dia(current.fechaSeguimientoComprometido) ? fmtDate(dia(current.fechaSeguimientoComprometido)!) : null, dia(nuevos.fechaSeguimientoComprometido) ? fmtDate(dia(nuevos.fechaSeguimientoComprometido)!) : null);
   if ((current.observaciones ?? "") !== (nuevos.observaciones ?? "")) cambios.push(`Observaciones: ${recortar(nuevos.observaciones) || "(vacías)"}`);
   if ((current.acuerdos ?? "") !== (nuevos.acuerdos ?? "")) cambios.push(`Acuerdos: ${recortar(nuevos.acuerdos) || "(vacíos)"}`);
@@ -162,8 +163,8 @@ export async function updateAtencion(id: string, formData: FormData): Promise<At
 }
 
 /**
- * Eliminación lógica (soft delete) de un caso: queda marcado y desaparece de las listas, el panel y las alertas,
- * pero se puede restaurar desde Atenciones → Eliminadas. Requiere el permiso «eliminar».
+ * Eliminación lógica (soft delete) de un caso: queda marcado en la base de datos y desaparece de las listas, el panel y las
+ * alertas. Ya no hay una vista «Eliminadas» en Atenciones. Requiere el permiso «eliminar».
  */
 export async function deleteAtencion(id: string): Promise<AtencionActionResult> {
   const scope = await requireScope();
@@ -176,24 +177,6 @@ export async function deleteAtencion(id: string): Promise<AtencionActionResult> 
   await registrarBitacora({
     tipo: "atencion", accion: "eliminó",
     titulo: `Atención eliminada: ${current.tema} — ${current.student.nombre} (${formatRut(current.studentRut)})`,
-    detalle: `${current.tipo} del ${fmtDate(current.fecha.toISOString())} · Responsable: ${current.responsable} · Estado: ${current.estado}\nSe puede restaurar desde Atenciones → Eliminadas.`,
-    actor: scope, studentRut: current.studentRut, studentNombre: current.student.nombre,
-  });
-  revalidar();
-  return { ok: true };
-}
-
-/** Revierte la eliminación de un caso que se eliminó por separado (el estudiante sigue activo). */
-export async function restoreAtencion(id: string): Promise<AtencionActionResult> {
-  const scope = await requireScope();
-  const sinPermiso = errorSinPermiso(scope, "eliminar");
-  if (sinPermiso) return { ok: false, message: sinPermiso };
-  const current = await prisma.atencion.findFirst({ where: { id, ...scope.atencionEliminadasWhere }, include: { student: { select: { nombre: true } } } });
-  if (!current) return { ok: false, message: "Ese caso no está eliminado, no existe o su estudiante fue eliminado (restaura primero al estudiante)." };
-  await prisma.atencion.update({ where: { id }, data: { deletedAt: null, deletedBy: null, deleteBatch: null } });
-  await registrarBitacora({
-    tipo: "atencion", accion: "restauró",
-    titulo: `Atención restaurada: ${current.tema} — ${current.student.nombre} (${formatRut(current.studentRut)})`,
     detalle: `${current.tipo} del ${fmtDate(current.fecha.toISOString())} · Responsable: ${current.responsable} · Estado: ${current.estado}`,
     actor: scope, studentRut: current.studentRut, studentNombre: current.student.nombre,
   });

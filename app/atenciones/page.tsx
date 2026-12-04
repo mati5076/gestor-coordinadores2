@@ -8,10 +8,6 @@ import AtencionesView, { type AtencionListRow } from "@/components/AtencionesVie
 import SegmentPicker, { type PickerItem } from "@/components/SegmentPicker";
 import SegmentCrumbs from "@/components/SegmentCrumbs";
 import HrefSelect from "@/components/HrefSelect";
-import RestoreButton from "@/components/RestoreButton";
-import { EstadoBadge, fmtDate } from "@/components/ui";
-import { fmtDateTime } from "@/lib/dates";
-import { fmtSegundos } from "@/lib/duration";
 import { buildHref } from "@/lib/nav";
 import { formatRut } from "@/lib/rut";
 import { SIN_AREA, carrerasConArea, completarCatalogo, agruparPorArea, areaResolver, contar, pl } from "@/lib/segmentos";
@@ -20,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 type SP = { vista?: string; area?: string; carrera?: string; estudiante?: string; estado?: string };
 const BASE = "/atenciones";
-const VISTAS = ["area", "carrera", "estudiante", "estado", "eliminadas"];
+const VISTAS = ["area", "carrera", "estudiante", "estado"];
 const ESTADOS = [
   { value: "abierto", label: "Abiertas" },
   { value: "seguimiento", label: "En seguimiento" },
@@ -29,54 +25,6 @@ const ESTADOS = [
 
 export default async function AtencionesPage({ searchParams }: { searchParams: SP }) {
   const scope = await requireScope();
-
-  // ── Vista «Eliminadas»: casos eliminados por separado (el estudiante sigue activo), para restaurarlos ──
-  // Los casos eliminados junto con un estudiante vuelven al restaurar al estudiante (Estudiantes → Eliminados).
-  if (searchParams.vista === "eliminadas") {
-    if (!scope.permisos.eliminar) {
-      return (
-        <>
-          <Topbar title="Atenciones eliminadas" subtitle="Restauración de casos eliminados." />
-          <div className="content"><div className="notice notice-warn">No tienes permiso para ver ni restaurar casos eliminados. Pídeselo al administrador.</div></div>
-        </>
-      );
-    }
-    const eliminadas = await prisma.atencion.findMany({
-      where: scope.atencionEliminadasWhere,
-      orderBy: { deletedAt: "desc" },
-      include: { student: { select: { nombre: true, carrera: true } } },
-    });
-    return (
-      <>
-        <Topbar title="Atenciones eliminadas" subtitle="Casos eliminados por separado. Si se eliminó al estudiante completo, restáuralo desde Estudiantes → Eliminados." />
-        <div className="content">
-          <div className="card" style={{ overflowX: "auto" }}>
-            {eliminadas.length === 0 ? (
-              <div className="empty-state">No hay atenciones eliminadas{scope.isAdmin ? "" : " en tus carreras"}.</div>
-            ) : (
-              <table>
-                <thead><tr><th>Eliminada</th><th>Estudiante</th><th>Fecha</th><th>Tipo</th><th>Tema</th><th>Responsable</th><th>Estado</th><th></th></tr></thead>
-                <tbody>
-                  {eliminadas.map((a) => (
-                    <tr key={a.id}>
-                      <td className="muted">{fmtDateTime(a.deletedAt)}{a.deletedBy && <div style={{ fontSize: 11.5 }}>por {a.deletedBy}</div>}</td>
-                      <td style={{ fontWeight: 600 }}>{a.student.nombre}<div className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>{formatRut(a.studentRut)} · {a.student.carrera}</div></td>
-                      <td className="muted">{fmtDate(a.fecha.toISOString())}</td>
-                      <td>{a.tipo}</td>
-                      <td>{a.tema}</td>
-                      <td className="muted">{a.responsable}</td>
-                      <td><EstadoBadge estado={a.estado} />{a.estado === "cerrado" && a.tiempoCierreSeg != null && <div className="muted" style={{ fontSize: 11.5 }}>⏱ {fmtSegundos(a.tiempoCierreSeg)}</div>}</td>
-                      <td style={{ textAlign: "right" }}><RestoreButton kind="atencion" id={a.id} label={`«${a.tema}»`} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      </>
-    );
-  }
 
   const [studentsRaw, atencionesRaw, coordinadores, carrerasArea] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, orderBy: { nombre: "asc" }, select: { rut: true, nombre: true, matricula: true, carrera: true, email: true } }),
