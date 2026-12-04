@@ -53,7 +53,7 @@ export function TipoDuracionChart({ data, promedioGeneral }: { data: { tipo: str
         <BarChart data={data} margin={{ top: 26, right: 16, left: 0, bottom: 4 }} barCategoryGap="32%">
           <CartesianGrid strokeDasharray="3 4" vertical={false} />
           <XAxis dataKey="tipo" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} tickMargin={8} />
-          <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} min`} width={52} allowDecimals={false} />
+          <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} min`} width={52} allowDecimals />
           <Tooltip cursor={{ fill: "var(--ch-cursor)" }} content={<Tip unit=" min" extra={(p) => (typeof p.n === "number" ? `${p.n} atención(es) en este tipo` : null)} />} />
           {promedioGeneral !== undefined && promedioGeneral > 0 && (
             <ReferenceLine y={promedioGeneral} stroke="var(--ch-neutral)" strokeDasharray="5 4" ifOverflow="extendDomain"

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
 import StudentPicker, { type StudentOpt } from "@/components/StudentPicker";
 import { useDialog } from "@/components/Dialog";
-import { fmtDuracion, fmtSegundos, msToMinutes } from "@/lib/duration";
+import { fmtDuracion, fmtSegundos, msToMinutes, segToHHMMSS } from "@/lib/duration";
 
 export default function AtencionFormModal({
   students, coordinadores, sessionNombre, isAdmin, existing, presetStudentRut, trigger, canDelete = true,
@@ -55,8 +55,8 @@ export default function AtencionFormModal({
     if (!isEdit) {
       finRef.current ??= Date.now();
       duracionMs = Math.max(0, finRef.current - (inicioRef.current ?? finRef.current));
-      formData.set("duracionMin", String(Math.max(1, msToMinutes(duracionMs))));
-      // Valor exacto del cronómetro, en segundos: se guarda tal cual en la base (y si el caso nace cerrado, queda congelado como tiempo de cierre).
+      // Valor exacto del cronómetro, en segundos: el servidor lo guarda como hora (HH:MM:SS, tipo `time`) en la base
+      // (y si el caso nace cerrado, queda congelado como tiempo de cierre).
       formData.set("duracionSeg", String(Math.round(duracionMs / 1000)));
     }
     try {
@@ -71,7 +71,7 @@ export default function AtencionFormModal({
           title: "Atención registrada",
           highlightLabel: "Duración de la atención",
           highlight: fmtDuracion(duracionMs),
-          message: <>Se guardó como <b>{Math.max(1, msToMinutes(duracionMs))} min</b> en el historial del estudiante.</>,
+          message: <>Se guardó como <b>{segToHHMMSS(Math.round(duracionMs / 1000))}</b> (hh:mm:ss) en el historial del estudiante.</>,
           confirmText: "Entendido",
         });
       }
@@ -83,7 +83,7 @@ export default function AtencionFormModal({
     if (!existing) return;
     const ok = await dialog.confirm({
       tone: "danger", title: "¿Eliminar esta atención?",
-      message: <>«{existing.tema}» saldrá del historial del estudiante, del panel y de las alertas. Quedará en <b>Atenciones → Eliminadas</b> y se podrá restaurar.</>,
+      message: <>«{existing.tema}» saldrá del historial del estudiante, del panel y de las alertas. Esta acción queda registrada en la bitácora del administrador.</>,
       confirmText: "Eliminar",
     });
     if (!ok) return;
@@ -136,8 +136,8 @@ export default function AtencionFormModal({
                 )}
                 {isEdit && (
                   <div className="field">
-                    <label>Duración (min) *</label>
-                    <input required type="number" min={1} name="duracionMin" defaultValue={existing?.duracionMin ?? 30} />
+                    <label>Duración (hh:mm:ss) *</label>
+                    <input required type="time" step={1} name="duracion" defaultValue={existing?.duracion ?? segToHHMMSS((existing?.duracionMin ?? 30) * 60)} />
                   </div>
                 )}
                 <div className="field"><label>Tema específico *</label><input required name="tema" defaultValue={existing?.tema} placeholder="Ej: Bajo rendimiento en Cálculo II" /></div>

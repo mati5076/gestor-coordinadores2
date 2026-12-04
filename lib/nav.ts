@@ -85,7 +85,6 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "carrera", label: "Por carrera", icon: "book" },
       { vista: "estudiante", label: "Por estudiante", icon: "user" },
       { vista: "estado", label: "Por estado", icon: "inbox" },
-      { vista: "eliminadas", label: "Eliminadas", icon: "history", perm: "eliminar" },
     ],
   },
   {
@@ -106,7 +105,8 @@ export const NAV_MODULES: NavModule[] = [
     ],
   },
   {
-    key: "configuracion", label: "Configuración", href: "/configuracion", icon: "sliders", sideTitle: "Configuración",
+    // Los coordinadores ya no ven Configuración: solo la cuenta administradora (alertas por correo).
+    key: "configuracion", label: "Configuración", href: "/configuracion", icon: "sliders", adminOnly: true, sideTitle: "Configuración",
     match: (p) => p === "/configuracion",
     // Hoy la única configuración real es el aviso de alertas por correo.
     sub: [{ vista: "", label: "Notificaciones de alertas", icon: "mail" }],
@@ -121,6 +121,7 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "permisos", label: "Permisos de coordinadores", icon: "shield" },
       { vista: "nuevo", label: "Nuevo coordinador", icon: "userPlus" },
       { vista: "cuentas", label: "Cuentas de usuarios", icon: "key" },
+      { vista: "fichas", label: "Fichas y reportes", icon: "fileText" },
       { vista: "", label: "Actividad reciente", icon: "history", path: "/admin/bitacora", group: "Bitácora" },
       { vista: "usuarios", label: "Registros por usuario", icon: "users", path: "/admin/bitacora" },
       { vista: "acciones", label: "Historial de acciones", icon: "list", path: "/admin/bitacora" },

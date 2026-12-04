@@ -54,7 +54,7 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "menu", route: "/", target: t("nav"), placement: "bottom", openNav: false,
       title: "Barra superior: los módulos",
-      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b> y <b>Configuración</b>.{isAdmin && <> Como administrador también ves <b>Administración</b>, que incluye la <b>Bitácora</b>.</>} El módulo en el que estás se resalta en rojo. A la derecha está el botón para cambiar entre <b>modo normal y modo oscuro</b>.</>,
+      body: <>Arriba están los módulos principales: <b>Panel general</b>, <b>Estudiantes</b>, <b>Atenciones</b>, <b>Alertas</b>.{isAdmin && <> Como administrador también ves <b>Configuración</b> y <b>Administración</b> (con las <b>fichas y reportes</b> descargables y la <b>Bitácora</b>).</>} El módulo en el que estás se resalta en rojo. A la derecha está el botón para cambiar entre <b>modo normal y modo oscuro</b>.</>,
     },
     {
       id: "submenu", route: "/", target: t("subnav"), placement: "right", openNav: true,
@@ -131,15 +131,15 @@ function buildSteps(isAdmin: boolean): Step[] {
       title: "Filtra y actúa",
       body: <>Filtra por nivel o busca por nombre. Cada tarjeta resume los motivos (asistencia, rendimiento, evaluaciones, casos sin seguimiento) y te deja abrir la <b>ficha</b> o registrar una atención al instante con <b>+ Atender</b>.</>,
     },
-    {
-      id: "config", route: "/configuracion", target: t("config-card"), placement: "bottom",
-      title: "Alertas por correo",
-      body: <>Activa el envío de un correo cuando un estudiante entra en riesgo y define a qué dirección llega. Puedes enviar un correo de prueba para comprobar que funciona.{isAdmin && <> Más abajo puedes activar el envío a <b>todos los coordinadores</b>: cada uno recibe solo las alertas de sus áreas y carreras, y tú recibes todas.</>}</>,
-    },
   ];
 
   if (isAdmin) {
     steps.push(
+      {
+        id: "config", route: "/configuracion", target: t("config-card"), placement: "bottom",
+        title: "Alertas por correo",
+        body: <>Activa el envío de un correo cuando un estudiante entra en riesgo y define a qué dirección llega. Puedes enviar un correo de prueba para comprobar que funciona.{isAdmin && <> Más abajo puedes activar el envío a <b>todos los coordinadores</b>: cada uno recibe solo las alertas de sus áreas y carreras, y tú recibes todas.</>}</>,
+      },
       {
         id: "admin", route: "/admin/usuarios", target: t("topbar"), placement: "bottom",
         title: "Administración (solo tú)",

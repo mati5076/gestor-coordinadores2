@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { StudentDTO, AtencionDTO, MateriaDTO } from "@/lib/logic";
+import { timeToSeg, segToHHMMSS, msToMinutes } from "@/lib/duration";
 
 // Conversión de filas de Prisma a los DTO de lib/logic.ts (fechas como "YYYY-MM-DD").
 // Estaba repetida en cada página; ahora vive aquí.
@@ -32,8 +33,12 @@ export const toStudentDTO = (s: StudentWithMaterias): StudentDTO => ({
   materias: s.materias.map(toMateriaDTO),
 });
 
-export const toAtencionDTO = (a: AtencionRow): AtencionDTO => ({
+export const toAtencionDTO = ({ duracion, ...a }: AtencionRow): AtencionDTO => ({
   ...a,
+  // La duración se guarda como `time` (HH:MM:SS); el resto de la app la usa en segundos y en minutos.
+  duracion: segToHHMMSS(timeToSeg(duracion)),
+  duracionSeg: timeToSeg(duracion),
+  duracionMin: msToMinutes(timeToSeg(duracion) * 1000),
   estado: a.estado as AtencionDTO["estado"],
   fecha: a.fecha.toISOString().slice(0, 10),
   fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,

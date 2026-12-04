@@ -25,8 +25,6 @@ export type Scope = {
   atencionWhere: Prisma.AtencionWhereInput;
   /** Estudiantes eliminados (soft delete) de sus carreras: para la vista «Eliminados» y para restaurarlos. */
   studentEliminadosWhere: Prisma.StudentWhereInput;
-  /** Atenciones eliminadas por separado (el estudiante sigue activo) de sus carreras. */
-  atencionEliminadasWhere: Prisma.AtencionWhereInput;
 };
 
 export async function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
@@ -49,7 +47,6 @@ export async function getScopeForUser(user: { id: string; email: string; nombre:
     studentWhere: { ...delAlcance, deletedAt: null },
     atencionWhere: { deletedAt: null, student: { ...delAlcance, deletedAt: null } },
     studentEliminadosWhere: { ...delAlcance, deletedAt: { not: null } },
-    atencionEliminadasWhere: { deletedAt: { not: null }, student: { ...delAlcance, deletedAt: null } },
   };
 }
 

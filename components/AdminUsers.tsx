@@ -5,13 +5,14 @@ import { fmtDate } from "@/components/ui";
 import { useDialog } from "@/components/Dialog";
 import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, setCoordinatorPermisosAction, type CrearState } from "@/app/admin/usuarios/actions";
 import { PERMISOS, PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
+import DescargaReporte from "@/components/DescargaReporte";
 
 export type UserRow = {
   id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[];
   permEliminar: boolean; permImportar: boolean; permExportar: boolean; panelOcultos: PanelClave[];
 };
 export type CarreraRow = { id: string; nombre: string; area: string | null; estudiantes: number };
-export type AdminSeccion = "carreras" | "coordinadores" | "permisos" | "nuevo" | "cuentas";
+export type AdminSeccion = "carreras" | "coordinadores" | "permisos" | "nuevo" | "cuentas" | "fichas";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -239,7 +240,7 @@ function CoordinadorPermisos({ user }: { user: UserRow }) {
 }
 
 export default function AdminUsers({ users, carreras, seccion }: { users: UserRow[]; carreras: CarreraRow[]; seccion?: string }) {
-  const sec: AdminSeccion = seccion === "coordinadores" || seccion === "permisos" || seccion === "nuevo" || seccion === "cuentas" ? seccion : "carreras";
+  const sec: AdminSeccion = seccion === "coordinadores" || seccion === "permisos" || seccion === "nuevo" || seccion === "cuentas" || seccion === "fichas" ? seccion : "carreras";
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
     const r = await createCoordinatorAction(prev, fd);
@@ -279,6 +280,30 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
             {coordinadores.map((u) => <CoordinadorPermisos key={u.id} user={u} />)}
           </div>
         )}
+      </Panel>}
+
+      {sec === "fichas" && <Panel title="Fichas y reportes" sub="Descarga la ficha de cada coordinador con su panel general, o el panel general de todos, en Excel, PDF o Word">
+        <p className="section-sub" style={{ marginTop: 0 }}>
+          La <b>ficha</b> incluye los datos del coordinador (carreras, permisos y bloques ocultos) y su panel general tal como él lo ve: indicadores, gráficos, estudiantes en riesgo y sus atenciones.
+          Cada archivo trae además la explicación de qué mide cada bloque. Cada descarga queda en la bitácora.
+        </p>
+        <div className="coord-list">
+          <div className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+            <div><b>Panel general de todos</b><div className="muted" style={{ fontSize: 12.5 }}>Todos los estudiantes y todas las atenciones</div></div>
+            <DescargaReporte coordinador="global" />
+          </div>
+          <div className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+            <div><b>Todo en un solo archivo</b><div className="muted" style={{ fontSize: 12.5 }}>Panel global + la ficha con el panel de cada coordinador habilitado</div></div>
+            <DescargaReporte coordinador="todos" />
+          </div>
+          {coordinadores.map((u) => (
+            <div key={u.id} className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+              <div><b>{u.nombre}</b>{!u.habilitado && <span className="muted"> · deshabilitada</span>}<div className="muted" style={{ fontSize: 12.5 }}>{u.email} · {u.carreraIds.length} carrera{u.carreraIds.length === 1 ? "" : "s"}</div></div>
+              <DescargaReporte coordinador={u.id} />
+            </div>
+          ))}
+          {coordinadores.length === 0 && <div className="empty-state">Aún no hay coordinadores. Crea el primero en «Nuevo coordinador».</div>}
+        </div>
       </Panel>}
 
       {sec === "nuevo" && <Panel title="Nuevo coordinador" sub="Crea la cuenta y envíale el enlace para definir su contraseña">

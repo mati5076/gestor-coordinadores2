@@ -131,7 +131,9 @@ model Atencion {
   responsable                 String
   tipo                        String    // Académica | Financiera | Personal | Psicosocial | Otra
   tema                        String
-  duracionMin                 Int
+  // Duración de la atención como hora (HH:MM:SS), tipo `time` de PostgreSQL: guarda los minutos (y segundos) exactos del
+  // cronómetro. Reemplaza a las antiguas columnas duracionMin (Int) y duracionSeg (Int?). Ver prisma/migrate-duracion-time.sql.
+  duracion                    DateTime  @default(dbgenerated("'00:00:00'::time")) @db.Time(0)
   observaciones               String?
   acuerdos                    String?
   estado                      String    @default("abierto") // abierto | seguimiento | cerrado
@@ -142,11 +144,9 @@ model Atencion {
   createdAt                   DateTime  @default(now())
   updatedAt                   DateTime  @updatedAt
 
-  // Tiempo exacto, en segundos, del cronómetro de la atención (el que corre mientras se llena "Nueva atención").
-  // `duracionMin` es ese mismo valor redondeado a minutos.
-  duracionSeg                 Int?
   // Tiempo exacto, en segundos, que llevaba abierto el caso en el instante en que se cerró (cierre − creación).
   // Se congela al cerrar y no vuelve a cambiar mientras el caso siga cerrado; si se reabre, vuelve a null.
+  // Se queda en segundos (Int) y no como `time` porque un caso puede estar abierto varios días y `time` no pasa de 23:59:59.
   tiempoCierreSeg             Int?
 
   // Eliminación lógica (ver Student.deleteBatch). Una atención eliminada junto con su estudiante comparte su `deleteBatch`.

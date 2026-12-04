@@ -41,7 +41,10 @@ export type AtencionDTO = {
   responsable: string;
   tipo: string;
   tema: string;
+  /** Minutos (redondeados) de la duración; se deriva de `duracion`. */
   duracionMin: number;
+  /** Duración guardada en la base como tipo `time`, "HH:MM:SS". */
+  duracion?: string;
   observaciones?: string | null;
   acuerdos?: string | null;
   estado: "abierto" | "seguimiento" | "cerrado";
@@ -50,7 +53,7 @@ export type AtencionDTO = {
   seguimientoCumplido: boolean | null;
   fechaCierre: string | null;
   updatedAt: string;
-  /** Tiempo exacto del cronómetro de la atención, en segundos (null en atenciones antiguas). */
+  /** Duración exacta de la atención en segundos (lo que hay en `duracion`). */
   duracionSeg?: number | null;
   /** Tiempo exacto, en segundos, que llevaba abierto el caso cuando se cerró; se congela al cerrar (null si no está cerrado). */
   tiempoCierreSeg?: number | null;
@@ -266,14 +269,17 @@ export function computeKPIs(students: StudentDTO[], atenciones: AtencionDTO[]): 
     .map(([id, count]) => ({ studentRut: id, nombre: students.find((s) => s.rut === id)?.nombre ?? "—", count }));
 
   // 2. Tiempo promedio de atención por tipo
+  // Se promedia con los segundos exactos de la columna `time` y se entrega en minutos con un decimal (12,5 min).
+  const segDe = (a: AtencionDTO) => a.duracionSeg ?? (a.duracionMin || 0) * 60;
+  const aMin = (seg: number) => Math.round((seg / 60) * 10) / 10;
   const porTipo: Record<string, { sum: number; n: number }> = {};
   atenciones.forEach((a) => {
     porTipo[a.tipo] = porTipo[a.tipo] || { sum: 0, n: 0 };
-    porTipo[a.tipo].sum += a.duracionMin || 0;
+    porTipo[a.tipo].sum += segDe(a);
     porTipo[a.tipo].n++;
   });
-  const tiempoPromedioPorTipo = Object.entries(porTipo).map(([tipo, v]) => ({ tipo, prom: v.n ? Math.round(v.sum / v.n) : 0, n: v.n }));
-  const tiempoPromedioGeneral = totalAtenciones ? Math.round(atenciones.reduce((s, a) => s + (a.duracionMin || 0), 0) / totalAtenciones) : 0;
+  const tiempoPromedioPorTipo = Object.entries(porTipo).map(([tipo, v]) => ({ tipo, prom: v.n ? aMin(v.sum / v.n) : 0, n: v.n }));
+  const tiempoPromedioGeneral = totalAtenciones ? aMin(atenciones.reduce((s, a) => s + segDe(a), 0) / totalAtenciones) : 0;
 
   // 3. Tiempo de resolución de casos cerrados
   const cerrados = atenciones.filter((a) => a.estado === "cerrado" && a.fechaCierre);

@@ -1,3 +1,4 @@
+import { segToTime } from "../lib/duration";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { ADMIN_EMAILS } from "../lib/auth";
@@ -76,19 +77,19 @@ async function main() {
   });
 
   await prisma.atencion.create({
-    data: { studentRut: camila.rut, fecha: daysAgo(30), responsable: "Coord. Paula Vidal", tipo: "Académica", tema: "Bajo rendimiento en Cálculo II", duracionMin: 35, observaciones: "Se revisó plan de estudio y carga académica.", acuerdos: "Reforzar con tutorías los martes.", estado: "seguimiento", fechaSeguimientoComprometido: daysAgo(9), updatedAt: daysAgo(9) },
+    data: { studentRut: camila.rut, fecha: daysAgo(30), responsable: "Coord. Paula Vidal", tipo: "Académica", tema: "Bajo rendimiento en Cálculo II", duracion: segToTime(35 * 60), observaciones: "Se revisó plan de estudio y carga académica.", acuerdos: "Reforzar con tutorías los martes.", estado: "seguimiento", fechaSeguimientoComprometido: daysAgo(9), updatedAt: daysAgo(9) },
   });
   await prisma.atencion.create({
-    data: { studentRut: camila.rut, fecha: daysAgo(3), responsable: "Coord. Paula Vidal", tipo: "Personal", tema: "Dificultades de organización de tiempo", duracionMin: 20, observaciones: "Estudiante compatibiliza trabajo y estudios.", estado: "abierto", fechaSeguimientoComprometido: daysAgo(-11) },
+    data: { studentRut: camila.rut, fecha: daysAgo(3), responsable: "Coord. Paula Vidal", tipo: "Personal", tema: "Dificultades de organización de tiempo", duracion: segToTime(20 * 60), observaciones: "Estudiante compatibiliza trabajo y estudios.", estado: "abierto", fechaSeguimientoComprometido: daysAgo(-11) },
   });
   await prisma.atencion.create({
-    data: { studentRut: matias.rut, fecha: daysAgo(18), responsable: "Coord. Paula Vidal", tipo: "Financiera", tema: "Consulta sobre beca", duracionMin: 15, observaciones: "Consulta directa sobre postulación a beca de excelencia.", estado: "cerrado", resueltoPrimerContacto: true, fechaCierre: daysAgo(18) },
+    data: { studentRut: matias.rut, fecha: daysAgo(18), responsable: "Coord. Paula Vidal", tipo: "Financiera", tema: "Consulta sobre beca", duracion: segToTime(15 * 60), observaciones: "Consulta directa sobre postulación a beca de excelencia.", estado: "cerrado", resueltoPrimerContacto: true, fechaCierre: daysAgo(18) },
   });
   const atFernanda = await prisma.atencion.create({
-    data: { studentRut: fernanda.rut, fecha: daysAgo(5), responsable: "Coord. Ana Fernández", tipo: "Académica", tema: "Inasistencias reiteradas", duracionMin: 20, observaciones: "Persisten inasistencias, se deriva a psicosocial.", estado: "abierto", fechaSeguimientoComprometido: daysAgo(-2) },
+    data: { studentRut: fernanda.rut, fecha: daysAgo(5), responsable: "Coord. Ana Fernández", tipo: "Académica", tema: "Inasistencias reiteradas", duracion: segToTime(20 * 60), observaciones: "Persisten inasistencias, se deriva a psicosocial.", estado: "abierto", fechaSeguimientoComprometido: daysAgo(-2) },
   });
   await prisma.atencion.create({
-    data: { studentRut: valentina.rut, fecha: daysAgo(60), responsable: "Coord. Paula Vidal", tipo: "Personal", tema: "Situación familiar compleja", duracionMin: 45, estado: "seguimiento", fechaSeguimientoComprometido: daysAgo(-20), seguimientoCumplido: false },
+    data: { studentRut: valentina.rut, fecha: daysAgo(60), responsable: "Coord. Paula Vidal", tipo: "Personal", tema: "Situación familiar compleja", duracion: segToTime(45 * 60), estado: "seguimiento", fechaSeguimientoComprometido: daysAgo(-20), seguimientoCumplido: false },
   });
 
   await prisma.derivacion.create({
