@@ -169,7 +169,7 @@ function CoordinadorPermisos({ user }: { user: UserRow }) {
   const [state, setState] = useState<CrearState>();
   const [pending, start] = useTransition();
   // «Guardado» = lo que está en la base (se actualiza tras guardar); así el botón se deshabilita cuando no hay cambios.
-  const [guardado, setGuardado] = useState({ ...inicial, visibles: visiblesIniciales });
+  const [guardado, setGuardado] = useState<{ eliminar: boolean; importar: boolean; exportar: boolean; visibles: string[] }>({ ...inicial, visibles: visiblesIniciales });
   const cambio =
     perm.eliminar !== guardado.eliminar || perm.importar !== guardado.importar || perm.exportar !== guardado.exportar ||
     visibles.size !== guardado.visibles.length || guardado.visibles.some((c) => !visibles.has(c));
