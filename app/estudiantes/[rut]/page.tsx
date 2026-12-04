@@ -10,6 +10,7 @@ import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { requireScope, carrerasDisponibles } from "@/lib/scope";
 import { coordinadoresDeAtencion } from "@/lib/coordinadores";
 import { formatRut, normalizeRut } from "@/lib/rut";
+import { fmtSegundos } from "@/lib/duration";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
   const studentRaw = await prisma.student.findFirst({ where: { rut, ...scope.studentWhere }, include: withMaterias });
   if (!studentRaw) notFound();
   const [atencionesRaw, carreras, coordinadores] = await Promise.all([
-    prisma.atencion.findMany({ where: { studentRut: studentRaw.rut }, orderBy: { fecha: "desc" } }),
+    prisma.atencion.findMany({ where: { studentRut: studentRaw.rut, deletedAt: null }, orderBy: { fecha: "desc" } }),
     carrerasDisponibles(scope),
     coordinadoresDeAtencion(scope),
   ]);
@@ -54,8 +55,8 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
             <div style={{ marginTop: 8 }}><RiskChip level={risk.level} /></div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-primary">Editar datos</button>} />
-            <DeleteStudentButton rut={student.rut} nombre={student.nombre} redirectTo="/estudiantes" label="Eliminar estudiante" className="btn btn-danger" />
+            <StudentFormModal existing={student} carreras={carreras} canDelete={scope.permisos.eliminar} trigger={<button className="btn btn-primary">Editar datos</button>} />
+            {scope.permisos.eliminar && <DeleteStudentButton rut={student.rut} nombre={student.nombre} redirectTo="/estudiantes" label="Eliminar estudiante" className="btn btn-danger" />}
           </div>
         </div>
 
@@ -73,7 +74,7 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
         <div className="card" style={{ marginBottom: 16, overflowX: "auto" }}>
           <div style={{ padding: "14px 18px 6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <h3 className="section-title" style={{ margin: 0 }}>Materias ({student.materias.length})</h3>
-            <StudentFormModal existing={student} carreras={carreras} trigger={<button className="btn btn-sm">Agregar / editar materias</button>} />
+            <StudentFormModal existing={student} carreras={carreras} canDelete={scope.permisos.eliminar} trigger={<button className="btn btn-sm">Agregar / editar materias</button>} />
           </div>
           {student.materias.length === 0 ? (
             <div className="empty-state">Este estudiante no tiene materias registradas.</div>
@@ -131,10 +132,11 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
                     <b>{a.tema}</b>
                     <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                       <EstadoBadge estado={a.estado} />
-                      <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} existing={a} trigger={<button className="btn btn-sm">Editar</button>} />
+                      <AtencionFormModal students={[studentOpt]} coordinadores={coordinadores} sessionNombre={scope.nombre} isAdmin={scope.isAdmin} existing={a} canDelete={scope.permisos.eliminar} trigger={<button className="btn btn-sm">Editar</button>} />
                     </span>
                   </div>
-                  <div className="tl-meta">{fmtDate(a.fecha)} · {a.tipo} · {a.duracionMin} min · {a.responsable}</div>
+                  <div className="tl-meta">{fmtDate(a.fecha)} · {a.tipo} · {a.duracionSeg != null ? fmtSegundos(a.duracionSeg) : `${a.duracionMin} min`} · {a.responsable}</div>
+                  {a.estado === "cerrado" && a.tiempoCierreSeg != null && <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>⏱ Tiempo hasta el cierre: <b>{fmtSegundos(a.tiempoCierreSeg)}</b></div>}
                   {a.observaciones && <div style={{ fontSize: 12.5, marginTop: 5 }}>{a.observaciones}</div>}
                   {a.acuerdos && <div style={{ fontSize: 12.5, marginTop: 5 }}><b>Acuerdo:</b> {a.acuerdos}</div>}
                 </div>

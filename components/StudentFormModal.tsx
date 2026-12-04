@@ -38,7 +38,7 @@ const desde = (m: MateriaFormData): MateriaForm => ({
   asistencia: String(m.asistencia), rendimiento: m.rendimiento, evaluacionesPerdidas: String(m.evaluacionesPerdidas),
 });
 
-export default function StudentFormModal({ existing, carreras, trigger }: { existing?: Student; carreras: string[]; trigger?: React.ReactNode }) {
+export default function StudentFormModal({ existing, carreras, trigger, canDelete = true }: { existing?: Student; carreras: string[]; trigger?: React.ReactNode; /** Permiso «eliminar» (el servidor lo vuelve a validar). */ canDelete?: boolean }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -165,7 +165,7 @@ export default function StudentFormModal({ existing, carreras, trigger }: { exis
                 </div>
                 {error && <div className="notice notice-err">{error}</div>}
                 <div className="form-actions">
-                  {isEdit && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar estudiante</button>}
+                  {isEdit && canDelete && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar estudiante</button>}
                   <div style={{ flex: 1 }} />
                   <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
                   <button type="submit" className="btn btn-primary" disabled={busy || opcionesCarrera.length === 0}>

@@ -21,7 +21,7 @@ function ResetButton() {
   );
 }
 
-export default function LoginPage({ searchParams }: { searchParams?: { deshabilitada?: string } }) {
+export default function LoginPage({ searchParams }: { searchParams?: { deshabilitada?: string; next?: string } }) {
   const [state, formAction] = useFormState(loginAction, undefined);
   const [resetState, resetAction] = useFormState(requestPasswordResetAction, undefined);
 
@@ -45,6 +45,8 @@ export default function LoginPage({ searchParams }: { searchParams?: { deshabili
           Usa tu correo institucional (@inacapmail.cl).
         </p>
         <form action={formAction}>
+          {/* Destino tras iniciar sesión (lo valida el servidor con safeNextPath). */}
+          <input type="hidden" name="next" value={searchParams?.next ?? ""} />
           <div className="field">
             <label>Correo institucional</label>
             <input required type="email" name="email" placeholder="nombre.apellido@inacapmail.cl" autoComplete="username" />

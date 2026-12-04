@@ -54,7 +54,11 @@ function MateriasCell({ materias }: { materias: StudentRow["materias"] }) {
   );
 }
 
-export default function StudentsView({ students, atenciones, carreras: carrerasEditables }: { students: StudentRow[]; atenciones: AtencionRow[]; carreras: string[] }) {
+export default function StudentsView({ students, atenciones, carreras: carrerasEditables, canDelete = true, canExport = true }: {
+  students: StudentRow[]; atenciones: AtencionRow[]; carreras: string[];
+  /** Permisos que da el administrador (el servidor los vuelve a validar al eliminar). */
+  canDelete?: boolean; canExport?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [riesgo, setRiesgo] = useState<RiesgoFilter>("todos");
   const [carrera, setCarrera] = useState("todas");
@@ -133,7 +137,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
             <SearchIcon />
             <input type="search" placeholder="Buscar nombre, RUT, matrícula, carrera, materia…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
           </label>
-          <StudentExport students={list} atenciones={atenciones} />
+          {canExport && <StudentExport students={list} atenciones={atenciones} />}
         </div>
       </div>
 
@@ -202,8 +206,8 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
                   <td>{s.nAtenciones}</td>
                   <td className="muted">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                    <StudentFormModal existing={s} carreras={carrerasEditables} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
-                    <DeleteStudentButton rut={s.rut} nombre={s.nombre} />{" "}
+                    <StudentFormModal existing={s} carreras={carrerasEditables} canDelete={canDelete} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
+                    {canDelete && <><DeleteStudentButton rut={s.rut} nombre={s.nombre} />{" "}</>}
                     <Link href={`/estudiantes/${s.rut}`} className="muted">Ver ficha →</Link>
                   </td>
                 </tr>

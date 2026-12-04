@@ -38,6 +38,15 @@ model User {
   // Carreras que este coordinador puede atender (las asigna el administrador).
   // Un coordinador solo ve a los estudiantes de esas carreras; el administrador ve todas.
   carreras Carrera[]
+
+  // ── Permisos granulares (los asigna / revoca el administrador en Administración → Permisos de coordinadores) ──
+  // El valor por defecto de la base es `true` solo para que las cuentas que ya existían conserven lo que podían hacer;
+  // las cuentas nuevas se crean con estos permisos en `false` (ver createCoordinatorAction). El administrador siempre puede todo.
+  permEliminar Boolean @default(true)  // eliminar / restaurar estudiantes y casos (atenciones)
+  permImportar Boolean @default(true)  // importar estudiantes desde CSV
+  permExportar Boolean @default(true)  // exportar estudiantes a Excel o CSV
+  // Bloques del panel general que NO se le muestran (claves separadas por coma, ver lib/permisos.ts). Vacío = ve todo.
+  panelOcultos String  @default("")
 }
 
 // Catálogo de carreras (lo administra el administrador en /admin/usuarios).
@@ -68,6 +77,14 @@ model Student {
   abandono             Boolean  @default(false)
   createdAt            DateTime @default(now())
 
+  // Eliminación lógica (soft delete): el estudiante no se borra, se marca. Mientras `deletedAt` tenga valor deja de aparecer en
+  // todas las vistas, alertas y correos. Se puede restaurar (Estudiantes → Eliminados). `deleteBatch` identifica la eliminación:
+  // las atenciones que se eliminaron junto con él llevan el mismo valor, y solo esas se restauran con él.
+  deletedAt            DateTime?
+  deletedBy            String?   // nombre de quien lo eliminó
+  deletedMotivo        String?
+  deleteBatch          String?
+
   // Un estudiante puede cursar varias materias (6 o más); cada una lleva su propia asistencia,
   // rendimiento y evaluaciones. El riesgo del estudiante es el peor de todas sus materias.
   materias     Materia[]
@@ -83,6 +100,8 @@ model Student {
   asistenciaMinima     Float?
   rendimiento          String   @default("medio")
   evaluacionesPerdidas Int      @default(0)
+
+  @@index([deletedAt])
 }
 
 // Materia que cursa un estudiante.
@@ -123,9 +142,22 @@ model Atencion {
   createdAt                   DateTime  @default(now())
   updatedAt                   DateTime  @updatedAt
 
+  // Tiempo exacto, en segundos, del cronómetro de la atención (el que corre mientras se llena "Nueva atención").
+  // `duracionMin` es ese mismo valor redondeado a minutos.
+  duracionSeg                 Int?
+  // Tiempo exacto, en segundos, que llevaba abierto el caso en el instante en que se cerró (cierre − creación).
+  // Se congela al cerrar y no vuelve a cambiar mientras el caso siga cerrado; si se reabre, vuelve a null.
+  tiempoCierreSeg             Int?
+
+  // Eliminación lógica (ver Student.deleteBatch). Una atención eliminada junto con su estudiante comparte su `deleteBatch`.
+  deletedAt                   DateTime?
+  deletedBy                   String?
+  deleteBatch                 String?
+
   derivaciones Derivacion[]
 
   @@index([studentRut])
+  @@index([deletedAt])
 }
 
 model Derivacion {

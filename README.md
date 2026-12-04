@@ -323,3 +323,26 @@ para el administrador, Administración y Bitácora). Cambia de página solo y ab
 
 `estudiantes-ejemplo.csv` (26 estudiantes, 57 filas, 3 carreras; separador `;`). Se importa con **Estudiantes → Importar desde CSV**.
 Importa con la cuenta administradora para que las carreras se creen solas, o crea antes las carreras y asígnalas al coordinador.
+
+
+## Novedades: eliminación lógica, permisos, paneles individuales y auditoría
+
+**Migración:** `npx prisma db push` (agrega columnas) y, opcionalmente, `prisma/migrate-soft-delete-permisos.sql`
+(calcula el tiempo de cierre de los casos ya cerrados).
+
+- **Enlace directo en los correos de alerta** (`lib/alert-email.ts`): botón «Ver el reporte de alertas» y enlace a la ficha de cada
+  estudiante. Usa `APP_URL` (o el dominio de Vercel; en el cron conviene definir `APP_URL`). Si el usuario no tiene sesión, el login
+  lo devuelve a ese destino (`?next=`, validado en `safeNextPath`). Para el administrador el reporte es `/alertas?vista=riesgo`.
+- **Tiempo exacto al cerrar un caso:** `Atencion.tiempoCierreSeg` guarda los segundos entre la creación y el cierre; se congela al cerrar,
+  no cambia al editar y se limpia si el caso se reabre. `Atencion.duracionSeg` guarda el valor exacto del cronómetro de la atención.
+  Se ve en la ficha, en Atenciones y en el Excel.
+- **Eliminación lógica y restauración:** `Student` y `Atencion` llevan `deletedAt/deletedBy/deleteBatch`. Eliminar un estudiante marca también
+  sus atenciones con el mismo `deleteBatch`; **Estudiantes → Eliminados** lo restaura junto con esas atenciones (las que ya estaban eliminadas por
+  separado siguen eliminadas). **Atenciones → Eliminadas** restaura casos sueltos. Todo filtra por `deletedAt: null` desde `lib/scope.ts`.
+- **Permisos granulares** (Administración → Permisos de coordinadores, `lib/permisos.ts`): eliminar/restaurar, importar, exportar y qué bloques del
+  panel general ve cada coordinador. Se validan en el servidor (`errorSinPermiso`). Cuentas nuevas: sin permisos; las existentes conservan los suyos.
+- **Panel general individual:** cada coordinador ve sus estudiantes (sus carreras) y las métricas de las atenciones donde es responsable. El administrador
+  tiene el filtro **Coordinador** para ver el panel de una persona tal como lo ve ella.
+- **Alertas del administrador = bitácora de auditoría** (`components/AuditFeed.tsx`, `lib/auditoria.ts`): modificaciones de coordinadores, filtrables por
+  coordinador, texto y fechas; avisos emergentes de lo nuevo. «Alertas de riesgo» sigue disponible en su menú.
+- **Alertas pendientes eliminadas:** se quitó la opción del menú y las reglas «seguimiento vencido» / «caso sin seguimiento» de `computeAlerts`.

@@ -5,18 +5,39 @@ import { requireScope } from "@/lib/scope";
 import { coordinadoresDeAtencion } from "@/lib/coordinadores";
 import { Topbar } from "@/components/ui";
 import AlertList, { AlertGroup } from "@/components/AlertList";
+import AuditFeed, { type AuditSP } from "@/components/AuditFeed";
 
 const RISK_ORDER: Record<RiskLevel, number> = { rojo: 0, amarillo: 1, verde: 2 };
 
 export const dynamic = "force-dynamic";
 
-type SP = { vista?: string };
-
-// Motivos que significan "caso pendiente": atención abierta cuyo seguimiento venció o lleva días sin movimiento (ver computeAlerts).
-const esPendiente = (tipo: string) => tipo.startsWith("Seguimiento comprometido") || tipo.startsWith("Caso sin seguimiento");
+type SP = AuditSP;
 
 export default async function AlertasPage({ searchParams }: { searchParams: SP }) {
   const scope = await requireScope();
+
+  // ADMINISTRADOR: sus alertas son una bitácora de auditoría con lo que modifican los coordinadores.
+  // (La opción «Alertas de riesgo» del menú lateral sigue mostrando las alertas de riesgo de todos los estudiantes.)
+  if (scope.isAdmin && searchParams.vista !== "riesgo") {
+    const v = searchParams.vista;
+    return (
+      <>
+        <Topbar
+          title="Alertas"
+          subtitle={
+            v === "atenciones" ? "Auditoría: atenciones que los coordinadores crearon, modificaron, cerraron, eliminaron o restauraron."
+            : v === "estudiantes" ? "Auditoría: estudiantes que los coordinadores crearon, modificaron, eliminaron o restauraron."
+            : v === "importaciones" ? "Auditoría: archivos CSV importados por los coordinadores."
+            : "Bitácora de auditoría: todas las modificaciones realizadas por los coordinadores."
+          }
+        />
+        <div className="content content-wide">
+          <AuditFeed searchParams={searchParams} />
+        </div>
+      </>
+    );
+  }
+
   const [studentsRaw, atencionesRaw, coordinadores] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, include: withMaterias }),
     prisma.atencion.findMany({ where: scope.atencionWhere }),
@@ -43,9 +64,9 @@ export default async function AlertasPage({ searchParams }: { searchParams: SP }
     return byRisk !== 0 ? byRisk : b.reasons.length - a.reasons.length; // más motivos = más urgente
   });
 
-  // Opción elegida en el menú lateral: todas | rojo | amarillo | pendientes
-  const vista = searchParams.vista === "rojo" || searchParams.vista === "amarillo" || searchParams.vista === "pendientes" ? searchParams.vista : "";
-  const visibles = vista === "pendientes" ? groups.filter((g) => g.reasons.some((r) => esPendiente(r.tipo))) : groups;
+  // Opción elegida en el menú lateral: todas | rojo | amarillo (el administrador también llega aquí con «riesgo»)
+  const vista = searchParams.vista === "rojo" || searchParams.vista === "amarillo" ? searchParams.vista : "";
+  const visibles = groups;
 
   const riesgoAlto = groups.filter((g) => g.risk === "rojo").length;
   const riesgoMedio = groups.filter((g) => g.risk === "amarillo").length;
@@ -55,8 +76,7 @@ export default async function AlertasPage({ searchParams }: { searchParams: SP }
       <Topbar
         title="Alertas"
         subtitle={
-          vista === "pendientes" ? "Estudiantes con casos abiertos sin seguimiento o con el seguimiento comprometido vencido."
-          : vista === "rojo" ? "Estudiantes en riesgo alto: prioridad de intervención inmediata."
+          vista === "rojo" ? "Estudiantes en riesgo alto: prioridad de intervención inmediata."
           : vista === "amarillo" ? "Estudiantes en riesgo medio: a seguir de cerca."
           : "Estudiantes priorizados que requieren revisión o intervención."
         }

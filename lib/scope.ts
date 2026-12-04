@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { isAdminEmail } from "@/lib/auth";
+import { PERMISOS_ADMIN, MENSAJE_SIN_PERMISO, permisosDeUsuario, type Permisos, type PermisoClave } from "@/lib/permisos";
 
 // ============================================================================
 // Alcance de cada usuario: el administrador ve todas las carreras; un coordinador
@@ -16,24 +17,39 @@ export type Scope = {
   isAdmin: boolean;
   /** Nombres de carreras permitidas; `null` = todas (administrador). */
   carreras: string[] | null;
-  /** Filtro de Prisma para `student.findMany({ where })`. */
+  /** Permisos del usuario (el administrador tiene todos). */
+  permisos: Permisos;
+  /** Filtro de Prisma para `student.findMany({ where })`: solo estudiantes activos (no eliminados) de sus carreras. */
   studentWhere: Prisma.StudentWhereInput;
-  /** Filtro de Prisma para `atencion.findMany({ where })` (las atenciones de esos estudiantes). */
+  /** Filtro de Prisma para `atencion.findMany({ where })`: atenciones activas de esos estudiantes. */
   atencionWhere: Prisma.AtencionWhereInput;
+  /** Estudiantes eliminados (soft delete) de sus carreras: para la vista «Eliminados» y para restaurarlos. */
+  studentEliminadosWhere: Prisma.StudentWhereInput;
+  /** Atenciones eliminadas por separado (el estudiante sigue activo) de sus carreras. */
+  atencionEliminadasWhere: Prisma.AtencionWhereInput;
 };
 
 export async function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
   const isAdmin = isAdminEmail(user.email);
   let carreras: string[] | null = null;
+  let permisos: Permisos = PERMISOS_ADMIN;
   if (!isAdmin) {
-    const u = await prisma.user.findUnique({ where: { id: user.id }, select: { carreras: { select: { nombre: true } } } });
+    const u = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { carreras: { select: { nombre: true } }, permEliminar: true, permImportar: true, permExportar: true, panelOcultos: true },
+    });
     carreras = (u?.carreras ?? []).map((c) => c.nombre);
+    // Si la cuenta ya no existe no se le da ningún permiso.
+    permisos = u ? permisosDeUsuario(u) : { eliminar: false, importar: false, exportar: false, panelOcultos: [] };
   }
-  const studentWhere: Prisma.StudentWhereInput = carreras === null ? {} : { carrera: { in: carreras } };
+  const delAlcance: Prisma.StudentWhereInput = carreras === null ? {} : { carrera: { in: carreras } };
   return {
-    userId: user.id, nombre: user.nombre, email: user.email, isAdmin, carreras,
-    studentWhere,
-    atencionWhere: carreras === null ? {} : { student: { carrera: { in: carreras } } },
+    userId: user.id, nombre: user.nombre, email: user.email, isAdmin, carreras, permisos,
+    // Solo lo que NO está eliminado: un estudiante eliminado y su historial desaparecen de todas las pantallas, alertas y correos.
+    studentWhere: { ...delAlcance, deletedAt: null },
+    atencionWhere: { deletedAt: null, student: { ...delAlcance, deletedAt: null } },
+    studentEliminadosWhere: { ...delAlcance, deletedAt: { not: null } },
+    atencionEliminadasWhere: { deletedAt: { not: null }, student: { ...delAlcance, deletedAt: null } },
   };
 }
 
@@ -64,3 +80,6 @@ export async function carrerasDisponibles(scope: Scope): Promise<string[]> {
   const names = all.map((c) => c.nombre);
   return scope.carreras === null ? names : names.filter((n) => scope.carreras!.includes(n));
 }
+
+/** Mensaje de error si el usuario no tiene el permiso (o `null` si lo tiene). Se valida siempre en el servidor, no solo ocultando botones. */
+export const errorSinPermiso = (scope: Scope, permiso: PermisoClave): string | null => (scope.permisos[permiso] ? null : MENSAJE_SIN_PERMISO[permiso]);

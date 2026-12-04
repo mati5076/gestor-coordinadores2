@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { EstadoBadge, fmtDate } from "@/components/ui";
 import { formatRut, rutMatchesQuery } from "@/lib/rut";
+import { fmtSegundos } from "@/lib/duration";
 
 export type AtencionListRow = {
   id: string;
@@ -16,6 +17,10 @@ export type AtencionListRow = {
   tipo: string;
   tema: string;
   duracionMin: number;
+  /** Segundos exactos del cronómetro de la atención (null en atenciones antiguas). */
+  duracionSeg: number | null;
+  /** Segundos exactos que llevaba abierto el caso cuando se cerró (congelado; null si no está cerrado). */
+  tiempoCierreSeg: number | null;
   responsable: string;
   estado: string;
 };
@@ -73,7 +78,7 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
           <div className="empty-state">Ninguna atención coincide con la búsqueda o el filtro.</div>
         ) : (
           <table>
-            <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Carrera</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Carrera</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th><th>Tiempo hasta el cierre</th></tr></thead>
             <tbody>
               {list.map((a) => (
                 <tr key={a.id}>
@@ -88,9 +93,10 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
                   </td>
                   <td>{a.tipo}</td>
                   <td>{a.tema}</td>
-                  <td className="muted">{a.duracionMin} min</td>
+                  <td className="muted">{a.duracionSeg != null ? fmtSegundos(a.duracionSeg) : `${a.duracionMin} min`}</td>
                   <td className="muted">{a.responsable}</td>
                   <td><EstadoBadge estado={a.estado} /></td>
+                  <td className="muted" style={{ whiteSpace: "nowrap" }}>{a.estado === "cerrado" ? fmtSegundos(a.tiempoCierreSeg) : "—"}</td>
                 </tr>
               ))}
             </tbody>

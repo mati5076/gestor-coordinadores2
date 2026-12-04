@@ -11,14 +11,14 @@ export function deleteDialogOptions(nombre: string, rut: string) {
     tone: "danger" as const,
     title: `¿Eliminar a ${nombre}?`,
     reason: { label: "Motivo de eliminación", placeholder: "Ej: El estudiante se retiró de la carrera / registro duplicado…", minLength: 5 },
-    message: <>RUT {formatRut(rut)}.<br />Se borrarán también sus materias, atenciones, derivaciones y todas sus alertas. <b>Esta acción no se puede deshacer.</b></>,
+    message: <>RUT {formatRut(rut)}.<br />Saldrá de las listas, del panel y de las alertas, junto con todas sus atenciones. Quedará en <b>Estudiantes → Eliminados</b> y podrás restaurarlo (con sus atenciones) cuando quieras.</>,
     confirmText: "Eliminar",
   };
 }
 
 /**
  * Botón "Eliminar" de un estudiante (administrador y coordinadores). Pide confirmación con un motivo obligatorio (queda en la bitácora) y, al aceptar,
- * borra al estudiante con todo su historial y sus alertas. `redirectTo` sirve para la ficha: al eliminar,
+ * elimina (de forma lógica, restaurable) al estudiante con todo su historial y sus alertas. `redirectTo` sirve para la ficha: al eliminar,
  * se vuelve a la lista en vez de quedarse en una página que ya no existe.
  */
 export default function DeleteStudentButton({

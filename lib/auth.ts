@@ -31,6 +31,17 @@ export function isAdminEmail(email: string | null | undefined) {
   return ADMIN_EMAILS.includes((email ?? "").trim().toLowerCase());
 }
 
+/**
+ * Destino seguro para redirigir tras iniciar sesión: solo rutas internas ("/alertas?vista=riesgo").
+ * Rechaza direcciones absolutas, "//otro-sitio", barras invertidas y la propia pantalla de login (evita redirecciones abiertas).
+ */
+export function safeNextPath(raw: string | null | undefined): string {
+  const n = (raw ?? "").trim();
+  if (!n.startsWith("/") || n.startsWith("//") || n.includes("\\") || /[\u0000-\u001f]/.test(n)) return "/";
+  if (n === "/login" || n.startsWith("/login?") || n.startsWith("/cambiar-password")) return "/";
+  return n;
+}
+
 export const MIN_PASSWORD_LENGTH = 6;
 export const MAX_FAILED_ATTEMPTS = 3;
 

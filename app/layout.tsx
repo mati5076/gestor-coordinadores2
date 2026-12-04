@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
 import { getSession } from "@/lib/session";
-import { isAdminEmail } from "@/lib/auth";
 import { getHighRiskStudents } from "@/lib/risk-alerts";
 import { getScopeForUser } from "@/lib/scope";
+import { getUltimasModificacionesDeCoordinadores } from "@/lib/auditoria";
 
 export const metadata: Metadata = {
   title: "Seguimiento — Gestión de Atención Estudiantil",
@@ -16,9 +16,18 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
-  const user = session ? { nombre: session.nombre, email: session.email, isAdmin: isAdminEmail(session.email) } : null;
   // Solo consultamos la base de datos si hay sesión (en /login y /cambiar-password no aplica).
-  const riskyStudents = session ? await getHighRiskStudents(await getScopeForUser({ id: session.sub, email: session.email, nombre: session.nombre })) : [];
+  const scope = session ? await getScopeForUser({ id: session.sub, email: session.email, nombre: session.nombre }) : null;
+  const user = session && scope
+    ? {
+        nombre: session.nombre, email: session.email, isAdmin: scope.isAdmin,
+        permisos: { eliminar: scope.permisos.eliminar, importar: scope.permisos.importar, exportar: scope.permisos.exportar },
+      }
+    : null;
+  // Los coordinadores reciben avisos de alumnos en riesgo; las alertas del administrador son una bitácora de auditoría
+  // de lo que modifican los coordinadores (ver lib/auditoria.ts), así que a él no se le avisa del riesgo.
+  const riskyStudents = scope && !scope.isAdmin ? await getHighRiskStudents(scope) : [];
+  const auditAlerts = scope?.isAdmin ? await getUltimasModificacionesDeCoordinadores(20) : [];
 
   return (
     <html lang="es" suppressHydrationWarning>
@@ -32,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
-        <AppShell user={user} riskyStudents={riskyStudents}>
+        <AppShell user={user} riskyStudents={riskyStudents} auditAlerts={auditAlerts}>
           {children}
         </AppShell>
       </body>

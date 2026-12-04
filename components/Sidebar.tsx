@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
 import Icon from "@/components/Icon";
 import { initials } from "@/components/ui";
-import { moduleForPath, activeSub, subHref } from "@/lib/nav";
+import { moduleForPath, activeSub, subHref, subsFor } from "@/lib/nav";
 import type { SessionUser } from "@/components/AppShell";
 
 const COLLAPSE_KEY = "sidebar-collapsed";
@@ -18,7 +18,14 @@ export default function Sidebar({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const mod = moduleForPath(pathname);
-  const activa = mod ? activeSub(mod, pathname, params.get("vista")) : undefined;
+  const subs = mod ? subsFor(mod, user) : [];
+  const activa = mod ? activeSub(mod, pathname, params.get("vista"), subs) : undefined;
+  // En el panel general del administrador, el filtro «ver como coordinador» se conserva al cambiar de opción lateral.
+  const coordinador = pathname === "/" && user?.isAdmin ? params.get("coordinador") : null;
+  const hrefDe = (s: (typeof subs)[number]) => {
+    const h = subHref(mod!, s);
+    return coordinador ? `${h}${h.includes("?") ? "&" : "?"}coordinador=${encodeURIComponent(coordinador)}` : h;
+  };
 
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
@@ -45,12 +52,12 @@ export default function Sidebar({ user }: { user: SessionUser | null }) {
       </div>
 
       <nav className="side-nav" data-tour="subnav">
-        {mod?.sub.map((s) => {
+        {subs.map((s) => {
           const on = activa === s;
           return (
             <Fragment key={`${s.path ?? ""}|${s.vista}`}>
               {s.group && <div className="side-group" role="presentation"><span className="side-label">{s.group}</span></div>}
-              <Link href={subHref(mod, s)} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
+              <Link href={hrefDe(s)} title={s.label} aria-current={on ? "page" : undefined} className={`side-item ${on ? "active" : ""}`}>
                 <Icon name={s.icon} size={18} />
                 <span className="side-label">{s.label}</span>
               </Link>

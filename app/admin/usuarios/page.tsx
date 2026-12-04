@@ -4,6 +4,7 @@ import { getAdminSession } from "@/lib/session";
 import { isAdminEmail } from "@/lib/auth";
 import { Topbar } from "@/components/ui";
 import AdminUsers from "@/components/AdminUsers";
+import { parseOcultos } from "@/lib/permisos";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export default async function AdminUsuariosPage({ searchParams }: { searchParams
   const [users, carreras, studentCounts] = await Promise.all([
     prisma.user.findMany({ orderBy: { createdAt: "asc" }, include: { carreras: { select: { id: true } } } }),
     prisma.carrera.findMany({ orderBy: { nombre: "asc" } }),
-    prisma.student.groupBy({ by: ["carrera"], _count: { _all: true } }),
+    prisma.student.groupBy({ by: ["carrera"], where: { deletedAt: null }, _count: { _all: true } }),
   ]);
   const nPorCarrera = new Map(studentCounts.map((g) => [g.carrera, g._count._all]));
   return (
@@ -29,6 +30,10 @@ export default async function AdminUsuariosPage({ searchParams }: { searchParams
             isAdmin: isAdminEmail(u.email),
             habilitado: u.habilitado,
             carreraIds: u.carreras.map((c) => c.id),
+            permEliminar: u.permEliminar,
+            permImportar: u.permImportar,
+            permExportar: u.permExportar,
+            panelOcultos: parseOcultos(u.panelOcultos),
           }))}
           carreras={carreras.map((c) => ({ id: c.id, nombre: c.nombre, area: c.area ?? null, estudiantes: nPorCarrera.get(c.nombre) ?? 0 }))}
           seccion={searchParams.vista}

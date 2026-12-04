@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseCSV } from "@/lib/csv";
 import { MODALIDADES } from "@/lib/logic";
-import { getScope } from "@/lib/scope";
+import { getScope, errorSinPermiso } from "@/lib/scope";
 import { normalizeRut, formatRut } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
 import { revalidatePath } from "next/cache";
@@ -59,6 +59,9 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
 
   const scope = await getScope();
   if (!scope) return { ok: false, message: "Sesión no válida. Vuelve a iniciar sesión.", ...vacio };
+  // El permiso «importar» lo asigna el administrador; se valida aquí en el servidor (no basta con ocultar el botón).
+  const sinPermiso = errorSinPermiso(scope, "importar");
+  if (sinPermiso) return { ok: false, message: sinPermiso, ...vacio };
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Selecciona un archivo CSV.", ...vacio };
@@ -173,10 +176,15 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
   const datos = [...porRut.values()];
 
   // Un RUT que ya existe en una carrera que el coordinador no atiende no se puede tocar.
-  const existentes = new Map<string, string>(
-    (await prisma.student.findMany({ where: { rut: { in: datos.map((d) => d.rut) } }, select: { rut: true, carrera: true } })).map((s: { rut: string; carrera: string }): [string, string] => [s.rut, s.carrera])
-  );
+  const existentesRows = await prisma.student.findMany({ where: { rut: { in: datos.map((d) => d.rut) } }, select: { rut: true, carrera: true, deletedAt: true } });
+  const existentes = new Map<string, string>(existentesRows.map((s: { rut: string; carrera: string }): [string, string] => [s.rut, s.carrera]));
+  const eliminados = new Set(existentesRows.filter((s: { deletedAt: Date | null }) => s.deletedAt).map((s: { rut: string }) => s.rut));
   const aImportar = datos.filter((d) => {
+    // Un estudiante eliminado (soft delete) no se actualiza ni se vuelve a crear desde el CSV: hay que restaurarlo.
+    if (eliminados.has(d.rut)) {
+      errores.push({ fila: 0, motivo: `El RUT ${formatRut(d.rut)} corresponde a un estudiante eliminado; no se importó. Restáuralo desde Estudiantes → Eliminados.` });
+      return false;
+    }
     const carreraActual = existentes.get(d.rut);
     if (carreraActual !== undefined && permitidas && !permitidas.has(carreraActual)) {
       errores.push({ fila: 0, motivo: `El RUT ${formatRut(d.rut)} ya existe en una carrera que no atiendes; no se modificó.` });

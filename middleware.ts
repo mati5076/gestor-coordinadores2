@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken, isAdminEmail } from "@/lib/auth";
+import { SESSION_COOKIE, verifySessionToken, isAdminEmail, safeNextPath } from "@/lib/auth";
 
 // Rutas accesibles sin haber iniciado sesión. Ya no hay registro público: las cuentas
 // de coordinadores las crea el administrador en /admin/usuarios.
@@ -17,18 +17,19 @@ export async function middleware(req: NextRequest) {
     // Si ya inició sesión, no tiene sentido volver a mostrarle el login
     // (el enlace de cambio de contraseña sí debe funcionar aunque haya sesión abierta).
     if (session && pathname === "/login") {
-      const url = req.nextUrl.clone();
-      url.pathname = "/";
-      url.search = "";
-      return NextResponse.redirect(url);
+      // Si venía de un enlace (p. ej. un correo de alertas) y ya tenía la sesión abierta, lo lleva directo a ese destino.
+      return NextResponse.redirect(new URL(safeNextPath(req.nextUrl.searchParams.get("next")), req.url));
     }
     return NextResponse.next();
   }
 
   if (!session) {
+    // Se recuerda a dónde iba (p. ej. el enlace de un correo de alertas) para llevarlo ahí justo después de iniciar sesión.
+    const destino = pathname + req.nextUrl.search;
     const url = req.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
+    if (destino !== "/") url.searchParams.set("next", destino);
     return NextResponse.redirect(url);
   }
 

@@ -104,7 +104,7 @@ function buildSteps(isAdmin: boolean): Step[] {
     {
       id: "est-tabla", route: "/estudiantes", target: t("est-tabla"), placement: "top",
       title: "Tu lista de estudiantes",
-      body: <>Cada fila muestra la carrera, las materias con su asistencia (en rojo o ámbar si está bajo o cerca del mínimo) y el riesgo. <b>Editar</b> cambia sus datos y materias, <b>Eliminar</b> lo borra junto con su historial y alertas, y <b>Ver ficha</b> abre su historial completo.</>,
+      body: <>Cada fila muestra la carrera, las materias con su asistencia (en rojo o ámbar si está bajo o cerca del mínimo) y el riesgo. <b>Editar</b> cambia sus datos y materias, <b>Eliminar</b> (si tienes el permiso) lo envía a «Eliminados», de donde se puede restaurar con su historial, y <b>Ver ficha</b> abre su historial completo.</>,
     },
     {
       id: "aten-nueva", route: "/atenciones", target: t("topbar"), placement: "bottom",

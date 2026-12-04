@@ -4,6 +4,7 @@ import { getAdminSession } from "@/lib/session";
 import { isAllowedEmail, isAdminEmail } from "@/lib/auth";
 import { issueResetToken, resetLink, sendResetEmail } from "@/lib/password-reset";
 import { registrarBitacora } from "@/lib/bitacora";
+import { PANEL_BLOQUES, PERMISOS, serializeOcultos } from "@/lib/permisos";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
@@ -35,8 +36,10 @@ export async function createCoordinatorAction(_prev: CrearState, formData: FormD
   if (await prisma.user.findUnique({ where: { email } })) return { ok: false, message: "Ya existe una cuenta con ese correo." };
 
   // La cuenta nace con una contraseña aleatoria que nadie conoce; el coordinador define la suya con el enlace.
+  // Las cuentas nuevas nacen SIN permisos especiales (no eliminan, importan ni exportan): el administrador se los da en
+  // Administración → Permisos de coordinadores. (El valor por defecto `true` de la base solo protege a las cuentas que ya existían.)
   const user = await prisma.user.create({
-    data: { nombre, email, password: await bcrypt.hash(randomBytes(24).toString("hex"), 10) },
+    data: { nombre, email, password: await bcrypt.hash(randomBytes(24).toString("hex"), 10), permEliminar: false, permImportar: false, permExportar: false },
   });
   const r = await invite(user);
   await registrarBitacora({
@@ -186,4 +189,57 @@ export async function setCoordinatorCarrerasAction(userId: string, carreraIds: s
       ? `${user.nombre} ahora atiende: ${validas.map((c) => c.nombre).join(", ")}.`
       : `${user.nombre} quedó sin carreras asignadas: no verá estudiantes hasta que le asignes alguna.`,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Permisos granulares de coordinadores
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type PermisosInput = {
+  eliminar: boolean;
+  importar: boolean;
+  exportar: boolean;
+  /** Claves de los bloques del panel general que SÍ puede ver (los demás quedan ocultos). */
+  panelVisibles: string[];
+};
+
+/** Asigna o revoca los permisos de un coordinador: eliminar/restaurar, importar, exportar y qué bloques del panel general ve. */
+export async function setCoordinatorPermisosAction(userId: string, p: PermisosInput): Promise<CrearState> {
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { ok: false, message: "Usuario no encontrado." };
+  if (isAdminEmail(user.email)) return { ok: false, message: "La cuenta administradora siempre tiene todos los permisos." };
+
+  const visibles = new Set(p.panelVisibles);
+  const ocultos = serializeOcultos(PANEL_BLOQUES.filter((b) => !visibles.has(b.clave)).map((b) => b.clave));
+  const antes = { eliminar: user.permEliminar, importar: user.permImportar, exportar: user.permExportar, ocultos: user.panelOcultos };
+  await prisma.user.update({
+    where: { id: userId },
+    data: { permEliminar: !!p.eliminar, permImportar: !!p.importar, permExportar: !!p.exportar, panelOcultos: ocultos },
+  });
+
+  const cambios: string[] = [];
+  const marca = (v: boolean) => (v ? "sí" : "no");
+  for (const perm of PERMISOS) {
+    const antesV = perm.clave === "eliminar" ? antes.eliminar : perm.clave === "importar" ? antes.importar : antes.exportar;
+    const ahoraV = !!p[perm.clave];
+    if (antesV !== ahoraV) cambios.push(`${perm.label}: ${marca(antesV)} → ${marca(ahoraV)}`);
+  }
+  if (antes.ocultos !== ocultos) {
+    const nombre = (c: string) => PANEL_BLOQUES.find((b) => b.clave === c)?.label ?? c;
+    const a = new Set(antes.ocultos.split(",").filter(Boolean)), b = new Set(ocultos.split(",").filter(Boolean));
+    const ahoraOcultos = [...b].filter((c) => !a.has(c)).map(nombre);
+    const ahoraVisibles = [...a].filter((c) => !b.has(c)).map(nombre);
+    if (ahoraOcultos.length) cambios.push(`Panel general, se ocultó: ${ahoraOcultos.join(", ")}`);
+    if (ahoraVisibles.length) cambios.push(`Panel general, se mostró: ${ahoraVisibles.join(", ")}`);
+  }
+  if (cambios.length) {
+    await registrarBitacora({ tipo: "cuenta", accion: "asignó permisos", titulo: `Permisos de ${user.nombre} (${user.email}) actualizados`, detalle: cambios.join("\n"), actor: admin });
+  }
+  revalidatePath("/admin/usuarios");
+  revalidatePath("/");
+  revalidatePath("/estudiantes");
+  revalidatePath("/atenciones");
+  return { ok: true, message: cambios.length ? `Permisos de ${user.nombre} actualizados. Se aplican de inmediato.` : `${user.nombre} ya tenía esos permisos.` };
 }

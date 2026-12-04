@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
 import StudentPicker, { type StudentOpt } from "@/components/StudentPicker";
 import { useDialog } from "@/components/Dialog";
-import { fmtDuracion, msToMinutes } from "@/lib/duration";
+import { fmtDuracion, fmtSegundos, msToMinutes } from "@/lib/duration";
 
 export default function AtencionFormModal({
-  students, coordinadores, sessionNombre, isAdmin, existing, presetStudentRut, trigger,
-}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentRut?: string; trigger?: React.ReactNode }) {
+  students, coordinadores, sessionNombre, isAdmin, existing, presetStudentRut, trigger, canDelete = true,
+}: { students: StudentOpt[]; coordinadores: CoordinadorOpt[]; sessionNombre: string; isAdmin: boolean; existing?: AtencionDTO; presetStudentRut?: string; trigger?: React.ReactNode; /** Permiso «eliminar» (el servidor lo vuelve a validar). */ canDelete?: boolean }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const dialog = useDialog();
@@ -56,6 +56,8 @@ export default function AtencionFormModal({
       finRef.current ??= Date.now();
       duracionMs = Math.max(0, finRef.current - (inicioRef.current ?? finRef.current));
       formData.set("duracionMin", String(Math.max(1, msToMinutes(duracionMs))));
+      // Valor exacto del cronómetro, en segundos: se guarda tal cual en la base (y si el caso nace cerrado, queda congelado como tiempo de cierre).
+      formData.set("duracionSeg", String(Math.round(duracionMs / 1000)));
     }
     try {
       const r = isEdit ? await updateAtencion(existing!.id, formData) : await createAtencion(formData);
@@ -81,7 +83,7 @@ export default function AtencionFormModal({
     if (!existing) return;
     const ok = await dialog.confirm({
       tone: "danger", title: "¿Eliminar esta atención?",
-      message: <>Se borrará «{existing.tema}» del historial del estudiante. <b>Esta acción no se puede deshacer.</b></>,
+      message: <>«{existing.tema}» saldrá del historial del estudiante, del panel y de las alertas. Quedará en <b>Atenciones → Eliminadas</b> y se podrá restaurar.</>,
       confirmText: "Eliminar",
     });
     if (!ok) return;
@@ -127,6 +129,11 @@ export default function AtencionFormModal({
                     {TIPOS_ATENCION.map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </div>
+                {isEdit && existing?.estado === "cerrado" && existing.tiempoCierreSeg != null && (
+                  <div className="notice notice-ok" style={{ margin: "0 0 12px" }}>
+                    ⏱ Tiempo registrado al cerrar el caso: <b>{fmtSegundos(existing.tiempoCierreSeg)}</b> <span className="muted">(valor congelado: no cambia al editar)</span>
+                  </div>
+                )}
                 {isEdit && (
                   <div className="field">
                     <label>Duración (min) *</label>
@@ -157,7 +164,7 @@ export default function AtencionFormModal({
                 )}
                 {error && <div className="notice notice-err">{error}</div>}
                 <div className="form-actions">
-                  {isEdit && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar</button>}
+                  {isEdit && canDelete && <button type="button" className="btn btn-danger" onClick={handleDelete}>Eliminar</button>}
                   <div style={{ flex: 1 }} />
                   <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
                   <button type="submit" className="btn btn-primary">{isEdit ? "Guardar cambios" : "Registrar atención"}</button>

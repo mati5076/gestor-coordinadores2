@@ -112,9 +112,9 @@ export default async function BitacoraPage({ searchParams }: { searchParams: SP 
     falla = true;
   }
 
-  // Solo se enlaza la ficha de los estudiantes que todavía existen.
+  // Solo se enlaza la ficha de los estudiantes que siguen activos (los eliminados darían 404).
   const ruts = [...new Set(entradas.map((e) => e.studentRut).filter((r): r is string => !!r))];
-  const existentes = new Set(ruts.length ? (await prisma.student.findMany({ where: { rut: { in: ruts } }, select: { rut: true } })).map((s) => s.rut) : []);
+  const existentes = new Set(ruts.length ? (await prisma.student.findMany({ where: { rut: { in: ruts }, deletedAt: null }, select: { rut: true } })).map((s) => s.rut) : []);
 
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const hayFiltros = !!(q || tipo || desde || hasta || orden === "asc" || actor || accion);

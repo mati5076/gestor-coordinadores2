@@ -36,6 +36,20 @@ export function getAppUrl(): string {
   return `${proto}://${host}`;
 }
 
+/**
+ * Igual que getAppUrl, pero sirve también fuera de una petición (el cron de correos no tiene cabeceras):
+ * APP_URL → cabeceras de la petición (si las hay) → dominio de Vercel → "" (sin base: el correo no lleva enlaces).
+ */
+export function getAppUrlSafe(): string {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, "");
+  try {
+    return getAppUrl();
+  } catch {
+    const v = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+    return v ? `https://${v.replace(/^https?:\/\//, "").replace(/\/+$/, "")}` : "";
+  }
+}
+
 export const resetLink = (token: string, nuevo = false) =>
   `${getAppUrl()}/cambiar-password?token=${token}${nuevo ? "&nuevo=1" : ""}`;
 

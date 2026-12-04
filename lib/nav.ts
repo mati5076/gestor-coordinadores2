@@ -7,6 +7,8 @@
 // Este archivo es puro (sin imports de servidor) para poder usarse en componentes cliente.
 // ============================================================================
 
+import type { PermisoClave } from "@/lib/permisos";
+
 export type IconName =
   | "grid" | "users" | "user" | "userPlus" | "userCheck" | "edit" | "bell" | "sliders" | "shield" | "fileText"
   | "layers" | "book" | "activity" | "barChart" | "pieChart" | "clock" | "checkCircle" | "alert" | "flag"
@@ -20,7 +22,25 @@ export type SubItem = {
   path?: string;
   /** Encabezado que se dibuja justo antes de esta opción, para separar grupos en el menú lateral. */
   group?: string;
+  /** Solo la cuenta administradora ve esta opción. */
+  adminOnly?: boolean;
+  /** Solo los coordinadores (no el administrador) ven esta opción. */
+  coordOnly?: boolean;
+  /** Solo la ven quienes tienen este permiso (el administrador siempre lo tiene). */
+  perm?: PermisoClave;
 };
+
+/** Datos mínimos del usuario para filtrar el menú. */
+export type NavUser = { isAdmin?: boolean; permisos?: Partial<Record<PermisoClave, boolean>> } | null | undefined;
+
+/** Opciones laterales del módulo que corresponden a este usuario (según su rol y sus permisos). */
+export const subsFor = (m: NavModule, user: NavUser): SubItem[] =>
+  m.sub.filter((s) => {
+    if (s.adminOnly && !user?.isAdmin) return false;
+    if (s.coordOnly && user?.isAdmin) return false;
+    if (s.perm && !user?.isAdmin && !user?.permisos?.[s.perm]) return false;
+    return true;
+  });
 
 export type NavModule = {
   key: string;
@@ -53,6 +73,7 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "", label: "Todos los estudiantes", icon: "users" },
       { vista: "area", label: "Estudiantes por área", icon: "layers" },
       { vista: "carrera", label: "Estudiantes por carrera", icon: "book" },
+      { vista: "eliminados", label: "Eliminados", icon: "history", perm: "eliminar" },
     ],
   },
   {
@@ -64,17 +85,24 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "carrera", label: "Por carrera", icon: "book" },
       { vista: "estudiante", label: "Por estudiante", icon: "user" },
       { vista: "estado", label: "Por estado", icon: "inbox" },
+      { vista: "eliminadas", label: "Eliminadas", icon: "history", perm: "eliminar" },
     ],
   },
   {
     key: "alertas", label: "Alertas", href: "/alertas", icon: "bell", sideTitle: "Alertas",
     match: (p) => p === "/alertas",
-    // El riesgo "bajo" (verde) no genera alertas, por eso no hay una opción para él.
+    // Coordinadores: alertas de riesgo de sus estudiantes. El riesgo "bajo" (verde) no genera alertas, por eso no hay una opción para él.
+    // Administrador: las alertas funcionan como bitácora de auditoría de lo que modifican los coordinadores
+    // (más una opción para seguir viendo las alertas de riesgo). Las antiguas «alertas pendientes» se eliminaron.
     sub: [
-      { vista: "", label: "Todas las alertas", icon: "bell" },
-      { vista: "rojo", label: "Riesgo alto", icon: "alert" },
-      { vista: "amarillo", label: "Riesgo medio", icon: "flag" },
-      { vista: "pendientes", label: "Alertas pendientes", icon: "clock" },
+      { vista: "", label: "Todas las alertas", icon: "bell", coordOnly: true },
+      { vista: "rojo", label: "Riesgo alto", icon: "alert", coordOnly: true },
+      { vista: "amarillo", label: "Riesgo medio", icon: "flag", coordOnly: true },
+      { vista: "", label: "Modificaciones de coordinadores", icon: "history", adminOnly: true },
+      { vista: "atenciones", label: "Atenciones", icon: "edit", adminOnly: true },
+      { vista: "estudiantes", label: "Estudiantes", icon: "users", adminOnly: true },
+      { vista: "importaciones", label: "Importaciones", icon: "inbox", adminOnly: true },
+      { vista: "riesgo", label: "Alertas de riesgo", icon: "alert", adminOnly: true },
     ],
   },
   {
@@ -90,6 +118,7 @@ export const NAV_MODULES: NavModule[] = [
     sub: [
       { vista: "", label: "Carreras", icon: "book" },
       { vista: "coordinadores", label: "Carreras por coordinador", icon: "userCheck" },
+      { vista: "permisos", label: "Permisos de coordinadores", icon: "shield" },
       { vista: "nuevo", label: "Nuevo coordinador", icon: "userPlus" },
       { vista: "cuentas", label: "Cuentas de usuarios", icon: "key" },
       { vista: "", label: "Actividad reciente", icon: "history", path: "/admin/bitacora", group: "Bitácora" },
@@ -112,9 +141,9 @@ export const subHref = (m: NavModule, s: SubItem) => {
  * Opción lateral activa: la que coincide con la ruta y con ?vista=. Si la vista no existe en esa ruta,
  * se usa la opción por defecto de la ruta (la que no lleva parámetro).
  */
-export function activeSub(m: NavModule, pathname: string, vista: string | null | undefined): SubItem | undefined {
+export function activeSub(m: NavModule, pathname: string, vista: string | null | undefined, subs: SubItem[] = m.sub): SubItem | undefined {
   const v = vista ?? "";
-  const enRuta = m.sub.filter((s) => (s.path ?? m.href) === pathname || ((s.path ?? m.href) === m.href && pathname.startsWith(`${m.href}/`)));
+  const enRuta = subs.filter((s) => (s.path ?? m.href) === pathname || ((s.path ?? m.href) === m.href && pathname.startsWith(`${m.href}/`)));
   return enRuta.find((s) => s.vista === v) ?? enRuta.find((s) => s.vista === "");
 }
 

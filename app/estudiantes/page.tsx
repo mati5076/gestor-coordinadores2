@@ -7,6 +7,9 @@ import StudentCSVImport from "@/components/StudentCSVImport";
 import StudentsView from "@/components/StudentsView";
 import SegmentPicker, { type PickerItem } from "@/components/SegmentPicker";
 import SegmentCrumbs from "@/components/SegmentCrumbs";
+import RestoreButton from "@/components/RestoreButton";
+import { fmtDateTime } from "@/lib/dates";
+import { formatRut } from "@/lib/rut";
 import type { StudentRow, AtencionRow } from "@/components/StudentExport";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { requireScope, carrerasDisponibles } from "@/lib/scope";
@@ -17,12 +20,70 @@ export const dynamic = "force-dynamic";
 
 type SP = { vista?: string; area?: string; carrera?: string };
 const BASE = "/estudiantes";
-const VISTAS = ["area", "carrera"];
+const VISTAS = ["area", "carrera", "eliminados"];
 
 export default async function EstudiantesPage({ searchParams }: { searchParams: SP }) {
   // Esa opción pasó al módulo Atenciones (Atenciones → Por estudiante); se conserva el enlace antiguo.
   if (searchParams.vista === "con-atenciones") redirect("/atenciones?vista=estudiante");
   const scope = await requireScope();
+
+  // ── Vista «Eliminados»: estudiantes con eliminación lógica, para restaurarlos (junto con las atenciones que se eliminaron con ellos) ──
+  if (searchParams.vista === "eliminados") {
+    if (!scope.permisos.eliminar) {
+      return (
+        <>
+          <Topbar title="Estudiantes eliminados" subtitle="Restauración de estudiantes eliminados." />
+          <div className="content"><div className="notice notice-warn">No tienes permiso para ver ni restaurar estudiantes eliminados. Pídeselo al administrador.</div></div>
+        </>
+      );
+    }
+    const eliminados = await prisma.student.findMany({
+      where: scope.studentEliminadosWhere,
+      orderBy: { deletedAt: "desc" },
+      select: { rut: true, nombre: true, matricula: true, carrera: true, deletedAt: true, deletedBy: true, deletedMotivo: true, deleteBatch: true },
+    });
+    // Cuántas atenciones se eliminaron junto con cada uno (las que comparten su lote de eliminación).
+    const lotes = eliminados.map((e) => e.deleteBatch).filter((b): b is string => !!b);
+    const conAtenciones = lotes.length
+      ? await prisma.atencion.groupBy({ by: ["studentRut", "deleteBatch"], where: { deleteBatch: { in: lotes } }, _count: { _all: true } })
+      : [];
+    const nAt = new Map(conAtenciones.map((g) => [`${g.studentRut}|${g.deleteBatch}`, g._count._all]));
+    return (
+      <>
+        <Topbar title="Estudiantes eliminados" subtitle="Al restaurar a un estudiante vuelven también las atenciones que se eliminaron junto con él." />
+        <div className="content">
+          <div className="card" style={{ overflowX: "auto" }}>
+            {eliminados.length === 0 ? (
+              <div className="empty-state">No hay estudiantes eliminados{scope.isAdmin ? "" : " en tus carreras"}.</div>
+            ) : (
+              <table>
+                <thead><tr><th>Estudiante</th><th>Carrera</th><th>Eliminado</th><th>Motivo</th><th>Atenciones</th><th></th></tr></thead>
+                <tbody>
+                  {eliminados.map((e) => {
+                    const n = e.deleteBatch ? nAt.get(`${e.rut}|${e.deleteBatch}`) ?? 0 : 0;
+                    return (
+                      <tr key={e.rut}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{e.nombre}</div>
+                          <div className="muted" style={{ fontSize: 11.5 }}>RUT {formatRut(e.rut)} · Mat. {e.matricula}</div>
+                        </td>
+                        <td>{e.carrera}</td>
+                        <td className="muted">{fmtDateTime(e.deletedAt)}{e.deletedBy && <div style={{ fontSize: 11.5 }}>por {e.deletedBy}</div>}</td>
+                        <td style={{ maxWidth: 280 }}>{e.deletedMotivo || <span className="muted">—</span>}</td>
+                        <td className="muted">{n} {n === 1 ? "atención" : "atenciones"} se restaura{n === 1 ? "" : "n"} con él</td>
+                        <td style={{ textAlign: "right" }}><RestoreButton kind="estudiante" id={e.rut} label={e.nombre} detalle={`${n} atención(es) vuelven con él.`} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  }
+
   const [studentsRaw, atencionesRaw, carreras, carrerasArea] = await Promise.all([
     prisma.student.findMany({ where: scope.studentWhere, include: withMaterias, orderBy: { nombre: "asc" } }),
     prisma.atencion.findMany({ where: scope.atencionWhere }),
@@ -41,11 +102,12 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
       riesgo: computeRisk(s, atenciones).level, nAtenciones: ats.length, ultimaAtencion: ats[0]?.fecha ?? null,
     };
   });
-  const atRows: AtencionRow[] = atencionesRaw.map((a) => ({
+  // Sin permiso de exportar, ni siquiera se envían al navegador los datos extra que solo usa la exportación (las atenciones).
+  const atRows: AtencionRow[] = !scope.permisos.exportar ? [] : atencionesRaw.map((a) => ({
     studentRut: a.studentRut, fecha: a.fecha.toISOString().slice(0, 10), responsable: a.responsable, tipo: a.tipo, tema: a.tema,
     duracionMin: a.duracionMin, estado: a.estado, resueltoPrimerContacto: a.resueltoPrimerContacto,
     fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, observaciones: a.observaciones, acuerdos: a.acuerdos,
+    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, tiempoCierreSeg: a.tiempoCierreSeg, observaciones: a.observaciones, acuerdos: a.acuerdos,
   }));
 
   const sinCarreras = !scope.isAdmin && (scope.carreras?.length ?? 0) === 0;
@@ -121,7 +183,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
         subtitle={subtitle}
         action={
           <div className="topbar-actions" data-tour="est-acciones">
-            <StudentCSVImport />
+            {scope.permisos.importar && <StudentCSVImport />}
             <StudentFormModal carreras={carreras} />
           </div>
         }
@@ -139,7 +201,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
           (vista !== "" && lista.length === 0 ? (
             <div className="card empty-state">No hay estudiantes en este grupo.</div>
           ) : (
-            <StudentsView key={`${vista}|${areaSel}|${carreraSel}`} students={lista} atenciones={atRows} carreras={carreras} />
+            <StudentsView key={`${vista}|${areaSel}|${carreraSel}`} students={lista} atenciones={atRows} carreras={carreras} canDelete={scope.permisos.eliminar} canExport={scope.permisos.exportar} />
           ))}
       </div>
     </>

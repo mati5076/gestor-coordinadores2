@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { RISK_LABEL, RiskLevel, MateriaDTO, modalidadLabel } from "@/lib/logic";
 import type { SheetSpec } from "@/lib/xlsx";
 import { formatRut } from "@/lib/rut";
+import { fmtSegundos } from "@/lib/duration";
 
 export type StudentRow = {
   /** RUT normalizado: clave primaria del estudiante. */
@@ -32,6 +33,8 @@ export type AtencionRow = {
   resueltoPrimerContacto: boolean;
   fechaSeguimientoComprometido: string | null;
   fechaCierre: string | null;
+  /** Segundos exactos que llevaba abierto el caso al cerrarse (congelado al cerrar). */
+  tiempoCierreSeg?: number | null;
   observaciones: string | null;
   acuerdos: string | null;
 };
@@ -151,7 +154,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
           const s = byRut.get(a.studentRut)!;
           return [
             s.nombre, formatRut(s.rut), s.matricula, a.fecha, a.responsable, a.tipo, a.tema, a.duracionMin, ESTADO[a.estado] ?? a.estado,
-            a.resueltoPrimerContacto ? "Sí" : "No", a.fechaSeguimientoComprometido, a.fechaCierre, a.observaciones, a.acuerdos,
+            a.resueltoPrimerContacto ? "Sí" : "No", a.fechaSeguimientoComprometido, a.fechaCierre, a.tiempoCierreSeg != null ? fmtSegundos(a.tiempoCierreSeg) : null, a.observaciones, a.acuerdos,
           ];
         });
       if (atRows.length > 0) {
@@ -161,7 +164,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
             { header: "Estudiante", width: 30 }, { header: "RUT", width: 14 }, { header: "Matrícula", width: 14 }, { header: "Fecha", width: 13, type: "date" },
             { header: "Responsable", width: 22 }, { header: "Tipo", width: 14 }, { header: "Tema", width: 32 },
             { header: "Duración (min)", width: 15, type: "int" }, { header: "Estado", width: 15 }, { header: "Resuelto en 1er contacto", width: 24 },
-            { header: "Seguimiento comprometido", width: 24, type: "date" }, { header: "Fecha de cierre", width: 16, type: "date" },
+            { header: "Seguimiento comprometido", width: 24, type: "date" }, { header: "Fecha de cierre", width: 16, type: "date" }, { header: "Tiempo hasta el cierre", width: 22 },
             { header: "Observaciones", width: 40 }, { header: "Acuerdos", width: 40 },
           ],
           rows: atRows,

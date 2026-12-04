@@ -2,7 +2,8 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { MODALIDADES } from "@/lib/logic";
-import { requireScope, assertStudentAccess, carrerasDisponibles } from "@/lib/scope";
+import { requireScope, assertStudentAccess, carrerasDisponibles, errorSinPermiso } from "@/lib/scope";
+import { randomBytes } from "crypto";
 import { normalizeRut, formatRut } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
 
@@ -144,8 +145,15 @@ export async function createStudent(formData: FormData): Promise<StudentActionRe
     });
   } catch (e) {
     const dup = duplicado(e);
-    if (dup === "rut") return { ok: false, message: `Ya existe un estudiante con el RUT ${formatRut(rut)}.` };
-    if (dup === "matricula") return { ok: false, message: `Ya existe un estudiante con la matrícula ${d.matricula}.` };
+    if (dup === "rut" || dup === "matricula") {
+      // ¿El que choca es un estudiante eliminado (soft delete)? Entonces no se puede crear de nuevo: hay que restaurarlo.
+      const choque = await prisma.student.findFirst({ where: dup === "rut" ? { rut } : { matricula: d.matricula }, select: { deletedAt: true } });
+      const cual = dup === "rut" ? `el RUT ${formatRut(rut)}` : `la matrícula ${d.matricula}`;
+      if (choque?.deletedAt) {
+        return { ok: false, message: `Ya existe un estudiante con ${cual}, pero está eliminado. En vez de crearlo de nuevo, restáuralo desde Estudiantes → Eliminados${scope.permisos.eliminar ? "" : " (pídele el permiso al administrador)"}.` };
+      }
+      return { ok: false, message: `Ya existe un estudiante con ${cual}.` };
+    }
     throw e;
   }
   await registrarBitacora({
@@ -236,13 +244,17 @@ export async function updateStudent(rutActual: string, formData: FormData): Prom
 }
 
 /**
- * Elimina un estudiante (la pueden usar el administrador y los coordinadores de la carrera del estudiante)
- * junto con TODO lo que depende de él: materias, atenciones, derivaciones y el registro de correos de alerta.
- * Las alertas de la pantalla "Alertas", los avisos emergentes y los correos de riesgo se calculan a partir de
- * estos datos, así que desaparecen solos. La bitácora se conserva a propósito (queda el registro de quién eliminó).
+ * Eliminación LÓGICA (soft delete) de un estudiante. Requiere el permiso «eliminar» (el administrador siempre lo tiene) y
+ * que el estudiante sea de una carrera que el usuario atiende.
+ *
+ * No se borra nada: el estudiante y todas sus atenciones se marcan con la misma fecha y un identificador de eliminación
+ * (`deleteBatch`). Mientras estén marcados desaparecen de las listas, el panel, las alertas, los avisos y los correos de riesgo
+ * (todo se calcula con `deletedAt: null`, ver lib/scope.ts). Se revierte con restoreStudent. La bitácora conserva quién lo eliminó y por qué.
  */
 export async function deleteStudent(rut: string, motivo: string): Promise<StudentActionResult> {
   const scope = await requireScope();
+  const sinPermiso = errorSinPermiso(scope, "eliminar");
+  if (sinPermiso) return { ok: false, message: sinPermiso };
   // El motivo es obligatorio también en el servidor (no basta con deshabilitar el botón en pantalla).
   const motivoLimpio = (motivo ?? "").replace(/\s+/g, " ").trim();
   if (motivoLimpio.length < 5) return { ok: false, message: "Debes indicar el motivo de la eliminación (al menos 5 caracteres)." };
@@ -253,25 +265,63 @@ export async function deleteStudent(rut: string, motivo: string): Promise<Studen
   }
   const actual = await prisma.student.findUnique({
     where: { rut },
-    select: { nombre: true, carrera: true, _count: { select: { atenciones: true, materias: true, derivaciones: true } } },
+    select: { nombre: true, carrera: true, _count: { select: { atenciones: { where: { deletedAt: null } }, materias: true } } },
   });
   if (!actual) return { ok: false, message: "El estudiante ya no existe." };
 
-  // Todo en una sola transacción: o se borra completo o no se borra nada.
+  // Todo en una sola transacción: o se elimina completo o no se elimina nada.
+  const lote = randomBytes(8).toString("hex");
+  const ahora = new Date();
+  const marca = { deletedAt: ahora, deletedBy: scope.nombre, deleteBatch: lote };
   await prisma.$transaction([
-    prisma.derivacion.deleteMany({ where: { studentRut: rut } }),
-    prisma.atencion.deleteMany({ where: { studentRut: rut } }),
-    prisma.materia.deleteMany({ where: { studentRut: rut } }),
+    // Solo las atenciones que seguían activas: las que ya se habían eliminado por separado conservan su propia marca y NO se restauran con el estudiante.
+    prisma.atencion.updateMany({ where: { studentRut: rut, deletedAt: null }, data: marca }),
     prisma.alertEmailLog.deleteMany({ where: { studentRut: rut } }),
-    prisma.student.delete({ where: { rut } }),
+    prisma.coordinatorAlertLog.deleteMany({ where: { studentRut: rut } }),
+    prisma.student.update({ where: { rut }, data: { ...marca, deletedMotivo: motivoLimpio.slice(0, 300) } }),
   ]);
 
   await registrarBitacora({
     tipo: "estudiante", accion: "eliminó",
     titulo: `Estudiante eliminado: ${actual.nombre} (${formatRut(rut)})`,
-    detalle: `Motivo: ${motivoLimpio.slice(0, 300)}\nCarrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es), ${actual._count.derivaciones} derivación(es), ${actual._count.materias} materia(s) y sus alertas.`,
+    detalle: `Motivo: ${motivoLimpio.slice(0, 300)}\nCarrera: ${actual.carrera}. Se eliminaron también ${actual._count.atenciones} atención(es) y se ocultaron sus ${actual._count.materias} materia(s) y alertas.\nSe puede restaurar desde Estudiantes → Eliminados (vuelven el estudiante y esas atenciones).`,
     actor: scope, studentRut: rut, studentNombre: actual.nombre,
   });
   revalidar(rut);
   return { ok: true };
+}
+
+/**
+ * Revierte la eliminación lógica de un estudiante: lo restaura junto con TODAS las atenciones que se eliminaron con él
+ * (las que comparten su `deleteBatch`). Los casos que ya estaban eliminados por separado antes siguen eliminados.
+ * Requiere el permiso «eliminar».
+ */
+export async function restoreStudent(rut: string): Promise<StudentActionResult & { atencionesRestauradas?: number }> {
+  const scope = await requireScope();
+  const sinPermiso = errorSinPermiso(scope, "eliminar");
+  if (sinPermiso) return { ok: false, message: sinPermiso };
+  const st = await prisma.student.findFirst({
+    where: { rut, ...scope.studentEliminadosWhere },
+    select: { nombre: true, carrera: true, deleteBatch: true },
+  });
+  if (!st) return { ok: false, message: "Ese estudiante no está eliminado, no existe o no es de una de tus carreras." };
+
+  const restauradas = await prisma.$transaction(async (tx) => {
+    await tx.student.update({ where: { rut }, data: { deletedAt: null, deletedBy: null, deletedMotivo: null, deleteBatch: null } });
+    if (!st.deleteBatch) return 0;
+    const r = await tx.atencion.updateMany({
+      where: { studentRut: rut, deleteBatch: st.deleteBatch, deletedAt: { not: null } },
+      data: { deletedAt: null, deletedBy: null, deleteBatch: null },
+    });
+    return r.count;
+  });
+
+  await registrarBitacora({
+    tipo: "estudiante", accion: "restauró",
+    titulo: `Estudiante restaurado: ${st.nombre} (${formatRut(rut)})`,
+    detalle: `Carrera: ${st.carrera}. Se restauraron también ${restauradas} atención(es) que se habían eliminado junto con el estudiante.`,
+    actor: scope, studentRut: rut, studentNombre: st.nombre,
+  });
+  revalidar(rut);
+  return { ok: true, rut, atencionesRestauradas: restauradas };
 }

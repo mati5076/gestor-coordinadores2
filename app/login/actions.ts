@@ -1,6 +1,6 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { createSessionToken, isAllowedEmail, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, MAX_FAILED_ATTEMPTS } from "@/lib/auth";
+import { createSessionToken, isAllowedEmail, safeNextPath, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, MAX_FAILED_ATTEMPTS } from "@/lib/auth";
 import { issueResetToken, resetLink, sendResetEmail } from "@/lib/password-reset";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -52,7 +52,8 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     maxAge: SESSION_COOKIE_MAX_AGE,
   });
 
-  redirect("/");
+  // Si venía de un enlace (p. ej. el de un correo de alertas), vuelve exactamente a esa pantalla.
+  redirect(safeNextPath(String(formData.get("next") || "")));
 }
 
 /**

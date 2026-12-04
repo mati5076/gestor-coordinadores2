@@ -3,11 +3,15 @@ import { useRef, useState, useTransition } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { fmtDate } from "@/components/ui";
 import { useDialog } from "@/components/Dialog";
-import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, type CrearState } from "@/app/admin/usuarios/actions";
+import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, setCoordinatorPermisosAction, type CrearState } from "@/app/admin/usuarios/actions";
+import { PERMISOS, PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 
-export type UserRow = { id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[] };
+export type UserRow = {
+  id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[];
+  permEliminar: boolean; permImportar: boolean; permExportar: boolean; panelOcultos: PanelClave[];
+};
 export type CarreraRow = { id: string; nombre: string; area: string | null; estudiantes: number };
-export type AdminSeccion = "carreras" | "coordinadores" | "nuevo" | "cuentas";
+export type AdminSeccion = "carreras" | "coordinadores" | "permisos" | "nuevo" | "cuentas";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -156,8 +160,86 @@ function CoordinadorCarreras({ user, carreras }: { user: UserRow; carreras: Carr
   );
 }
 
+/** Una fila desplegable por coordinador: qué acciones puede hacer y qué bloques del panel general ve. */
+function CoordinadorPermisos({ user }: { user: UserRow }) {
+  const inicial = { eliminar: user.permEliminar, importar: user.permImportar, exportar: user.permExportar };
+  const [perm, setPerm] = useState(inicial);
+  const visiblesIniciales = PANEL_BLOQUES.map((b) => b.clave).filter((c) => !user.panelOcultos.includes(c));
+  const [visibles, setVisibles] = useState<Set<string>>(new Set(visiblesIniciales));
+  const [state, setState] = useState<CrearState>();
+  const [pending, start] = useTransition();
+  // «Guardado» = lo que está en la base (se actualiza tras guardar); así el botón se deshabilita cuando no hay cambios.
+  const [guardado, setGuardado] = useState({ ...inicial, visibles: visiblesIniciales });
+  const cambio =
+    perm.eliminar !== guardado.eliminar || perm.importar !== guardado.importar || perm.exportar !== guardado.exportar ||
+    visibles.size !== guardado.visibles.length || guardado.visibles.some((c) => !visibles.has(c));
+
+  const toggleVisible = (c: string) => setVisibles((prev) => { const n = new Set(prev); n.has(c) ? n.delete(c) : n.add(c); return n; });
+  const nPermisos = [guardado.eliminar, guardado.importar, guardado.exportar].filter(Boolean).length;
+  const nOcultos = PANEL_BLOQUES.length - guardado.visibles.length;
+
+  function guardar() {
+    start(async () => {
+      const r = await setCoordinatorPermisosAction(user.id, { ...perm, panelVisibles: [...visibles] });
+      setState(r);
+      if (r?.ok) setGuardado({ ...perm, visibles: [...visibles] });
+    });
+  }
+
+  return (
+    <details className="coord-row">
+      <summary>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <b>{user.nombre}</b> <span className="muted">· {user.email}</span>
+          <span className="coord-summary">
+            {[guardado.eliminar && "elimina / restaura", guardado.importar && "importa", guardado.exportar && "exporta"].filter(Boolean).join(" · ") || "Sin permisos especiales"}
+            {nOcultos > 0 ? ` · ${nOcultos} bloque${nOcultos === 1 ? "" : "s"} del panel oculto${nOcultos === 1 ? "" : "s"}` : ""}
+          </span>
+        </span>
+        <span className="badge" style={nPermisos ? { background: "var(--verde-tint)", color: "var(--ok-text)" } : { background: "var(--amarillo-tint)", color: "var(--warn-text)" }}>
+          {nPermisos} de {PERMISOS.length} permisos
+        </span>
+      </summary>
+      <div className="coord-body">
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", marginBottom: 6 }}>ACCIONES PERMITIDAS</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {PERMISOS.map((p) => (
+            <label key={p.clave} className="check-row" style={{ margin: 0, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={perm[p.clave]} onChange={(e) => setPerm((prev) => ({ ...prev, [p.clave]: e.target.checked }))} />
+              <span><b>{p.label}</b><br /><span className="muted" style={{ fontSize: 12 }}>{p.desc}</span></span>
+            </label>
+          ))}
+        </div>
+
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", margin: "16px 0 4px" }}>PARÁMETROS VISIBLES EN SU PANEL GENERAL <span style={{ fontWeight: 400 }}>(opcional)</span></div>
+        <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>Desmarca los bloques que no quieres que vea. Por defecto ve todos.</p>
+        {(["Indicadores", "Estadísticas"] as const).map((grupo) => (
+          <div key={grupo} style={{ marginBottom: 8 }}>
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}>{grupo}</div>
+            <div className="check-grid">
+              {PANEL_BLOQUES.filter((b) => b.grupo === grupo).map((b) => (
+                <label key={b.clave} className="check-row" style={{ margin: 0 }}>
+                  <input type="checkbox" checked={visibles.has(b.clave)} onChange={() => toggleVisible(b.clave)} />
+                  {b.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={pending || !cambio} onClick={guardar}>{pending ? "Guardando…" : "Guardar permisos"}</button>
+          <button type="button" className="btn btn-sm" onClick={() => { setPerm({ eliminar: true, importar: true, exportar: true }); setVisibles(new Set(PANEL_BLOQUES.map((b) => b.clave))); }}>Dar todos</button>
+          <button type="button" className="btn btn-sm" onClick={() => setPerm({ eliminar: false, importar: false, exportar: false })}>Quitar acciones</button>
+        </div>
+        {state && <div style={{ marginTop: 10 }}><Notice state={state} /></div>}
+      </div>
+    </details>
+  );
+}
+
 export default function AdminUsers({ users, carreras, seccion }: { users: UserRow[]; carreras: CarreraRow[]; seccion?: string }) {
-  const sec: AdminSeccion = seccion === "coordinadores" || seccion === "nuevo" || seccion === "cuentas" ? seccion : "carreras";
+  const sec: AdminSeccion = seccion === "coordinadores" || seccion === "permisos" || seccion === "nuevo" || seccion === "cuentas" ? seccion : "carreras";
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
     const r = await createCoordinatorAction(prev, fd);
@@ -181,6 +263,20 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         ) : (
           <div className="coord-list">
             {coordinadores.map((u) => <CoordinadorCarreras key={u.id} user={u} carreras={carreras} />)}
+          </div>
+        )}
+      </Panel>}
+
+      {sec === "permisos" && <Panel title="Permisos de coordinadores" sub="Asigna o revoca qué puede hacer cada coordinador y qué ve en su panel general">
+        <p className="section-sub" style={{ marginTop: 0 }}>
+          El administrador siempre puede todo. Los permisos se validan en el servidor y se aplican de inmediato; cada cambio queda en la bitácora.
+          Las cuentas nuevas nacen sin permisos de eliminar, importar ni exportar.
+        </p>
+        {coordinadores.length === 0 ? (
+          <div className="empty-state">Aún no hay coordinadores. Crea el primero en «Nuevo coordinador».</div>
+        ) : (
+          <div className="coord-list">
+            {coordinadores.map((u) => <CoordinadorPermisos key={u.id} user={u} />)}
           </div>
         )}
       </Panel>}

@@ -50,6 +50,10 @@ export type AtencionDTO = {
   seguimientoCumplido: boolean | null;
   fechaCierre: string | null;
   updatedAt: string;
+  /** Tiempo exacto del cronómetro de la atención, en segundos (null en atenciones antiguas). */
+  duracionSeg?: number | null;
+  /** Tiempo exacto, en segundos, que llevaba abierto el caso cuando se cerró; se congela al cerrar (null si no está cerrado). */
+  tiempoCierreSeg?: number | null;
 };
 
 export const RISK_LABEL: Record<RiskLevel, string> = {
@@ -202,10 +206,13 @@ export type Alert = {
 
 const RISK_ORDER: Record<RiskLevel, number> = { rojo: 0, amarillo: 1, verde: 2 };
 
-/** Genera alertas automáticas a partir de las reglas del negocio. */
-export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[], diasSinSeguimiento = 10): Alert[] {
+/**
+ * Genera alertas automáticas a partir de las reglas del negocio (asistencia, rendimiento y evaluaciones no rendidas).
+ * Ya NO se generan las antiguas alertas «pendientes» (seguimiento comprometido vencido / caso sin seguimiento hace N días):
+ * se eliminaron de la sección Alertas.
+ */
+export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[]): Alert[] {
   const alerts: Alert[] = [];
-  const today = todayStr();
 
   for (const s of students) {
     if (s.abandono) continue;
@@ -216,23 +223,6 @@ export function computeAlerts(students: StudentDTO[], atenciones: AtencionDTO[],
       if (asisEstado === "critica" || asisEstado === "baja") alerts.push({ studentRut: s.rut, tipo: "Asistencia baja", detalle: `${pre}${fmtPct(m.asistencia)} de asistencia (mínimo ${asistenciaMinimaDe(m)}%).`, risk, ic: "📅" });
       if (m.rendimiento === "bajo") alerts.push({ studentRut: s.rut, tipo: "Bajo rendimiento académico", detalle: `${pre}rendimiento clasificado como bajo.`, risk, ic: "📉" });
       if (m.evaluacionesPerdidas >= 1) alerts.push({ studentRut: s.rut, tipo: "Evaluaciones no rendidas", detalle: `${pre}${m.evaluacionesPerdidas} evaluación(es) no rendida(s).`, risk, ic: "📝" });
-    }
-  }
-
-  for (const a of atenciones) {
-    if (a.estado === "cerrado") continue;
-    const overdue = !!a.fechaSeguimientoComprometido && a.fechaSeguimientoComprometido < today;
-    const stale = daysBetween(a.updatedAt || a.fecha, today) >= diasSinSeguimiento;
-    if (overdue || stale) {
-      const s = students.find((st) => st.rut === a.studentRut);
-      if (!s) continue;
-      alerts.push({
-        studentRut: a.studentRut,
-        tipo: overdue ? "Seguimiento comprometido vencido" : `Caso sin seguimiento hace ${daysBetween(a.updatedAt || a.fecha, today)} días`,
-        detalle: a.tema,
-        risk: computeRisk(s, atenciones).level,
-        ic: "⏰",
-      });
     }
   }
 

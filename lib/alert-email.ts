@@ -5,10 +5,11 @@ import { getScopeForUser } from "@/lib/scope";
 import { isAdminEmail } from "@/lib/auth";
 import { formatRut } from "@/lib/rut";
 import { SIN_AREA } from "@/lib/segmentos";
+import { getAppUrlSafe } from "@/lib/password-reset";
 
 export type SendResult = { ok: boolean; sent: number; message: string };
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export async function getAlertSettings() {
   try {
@@ -41,6 +42,13 @@ async function buildEmail(students: RiskyStudent[], opts: { saludo?: string; esA
   const nivel = (n: string) => (n === "rojo" ? "Riesgo ALTO" : "Riesgo medio");
   const orden = (a: RiskyStudent, b: RiskyStudent) => (a.nivel === b.nivel ? a.nombre.localeCompare(b.nombre, "es") : a.nivel === "rojo" ? -1 : 1);
 
+  // Enlaces directos: el botón lleva al reporte de alertas y cada estudiante a su ficha. Si el usuario aún no inició sesión,
+  // la página le pide entrar y luego lo deja exactamente ahí (parámetro ?next=, ver middleware.ts y app/login/actions.ts).
+  // Para el administrador el reporte de riesgo es /alertas?vista=riesgo (su vista por defecto es la bitácora de modificaciones).
+  const base = getAppUrlSafe();
+  const reporteUrl = base ? `${base}${opts.esAdmin ? "/alertas?vista=riesgo" : "/alertas"}` : "";
+  const fichaUrl = (s: RiskyStudent) => (base ? `${base}/estudiantes/${encodeURIComponent(s.rut)}` : "");
+
   const porArea = new Map<string, RiskyStudent[]>();
   for (const s of students) porArea.set(areaDe(s), [...(porArea.get(areaDe(s)) ?? []), s]);
   const grupos = [...porArea.entries()]
@@ -53,22 +61,33 @@ async function buildEmail(students: RiskyStudent[], opts: { saludo?: string; esA
 
   const text =
     intro + "\n\n" +
-    grupos.map((g) => (conAreas ? `${g.area.toUpperCase()}\n` : "") + g.list.map((s) => `• ${s.nombre} (RUT ${formatRut(s.rut)}, ${s.carrera}) — ${nivel(s.nivel)}`).join("\n")).join("\n\n");
+    grupos.map((g) => (conAreas ? `${g.area.toUpperCase()}\n` : "") + g.list.map((s) => `• ${s.nombre} (RUT ${formatRut(s.rut)}, ${s.carrera}) — ${nivel(s.nivel)}${fichaUrl(s) ? `\n  Ficha: ${fichaUrl(s)}` : ""}`).join("\n")).join("\n\n") +
+    (reporteUrl ? `\n\nVer el reporte de alertas: ${reporteUrl}` : "");
 
-  const fila = (s: RiskyStudent) =>
-    `<tr><td style="padding:8px 10px;border-bottom:1px solid #e6e6e6"><b>${esc(s.nombre)}</b><br><span style="color:#6b6b6b;font-size:12px">RUT ${esc(formatRut(s.rut))} · ${esc(s.carrera)}</span></td>` +
-    `<td style="padding:8px 10px;border-bottom:1px solid #e6e6e6;color:${s.nivel === "rojo" ? "#E30613" : "#8A6100"};font-weight:600;white-space:nowrap">${nivel(s.nivel)}</td></tr>`;
+  const fila = (s: RiskyStudent) => {
+    const url = fichaUrl(s);
+    const nombre = url ? `<a href="${esc(url)}" style="color:#2b2b2b;text-decoration:underline"><b>${esc(s.nombre)}</b></a>` : `<b>${esc(s.nombre)}</b>`;
+    return (
+      `<tr><td style="padding:8px 10px;border-bottom:1px solid #e6e6e6">${nombre}<br><span style="color:#6b6b6b;font-size:12px">RUT ${esc(formatRut(s.rut))} · ${esc(s.carrera)}</span></td>` +
+      `<td style="padding:8px 10px;border-bottom:1px solid #e6e6e6;color:${s.nivel === "rojo" ? "#E30613" : "#8A6100"};font-weight:600;white-space:nowrap">${nivel(s.nivel)}</td></tr>`
+    );
+  };
   const bloques = grupos
     .map((g) =>
       (conAreas ? `<div style="margin:16px 0 6px;font-weight:700;font-size:13px;color:#2b2b2b;text-transform:uppercase;letter-spacing:.04em">${esc(g.area)} <span style="color:#6b6b6b;font-weight:400">· ${g.list.length}</span></div>` : "") +
       `<table style="width:100%;border-collapse:collapse;font-size:14px">${g.list.map(fila).join("")}</table>`
     )
     .join("");
+  const boton = reporteUrl
+    ? `<p style="margin:20px 0 4px"><a href="${esc(reporteUrl)}" style="background:#E30613;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block">Ver el reporte de alertas</a></p>` +
+      `<p style="margin:6px 0 0;color:#6b6b6b;font-size:12px">Si el botón no funciona, copia este enlace: <a href="${esc(reporteUrl)}" style="color:#6b6b6b">${esc(reporteUrl)}</a></p>`
+    : "";
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;color:#2b2b2b">
   <div style="background:#E30613;color:#fff;padding:14px 18px;font-weight:700;font-size:16px">Alerta — Seguimiento estudiantil</div>
   <div style="padding:16px 18px;border:1px solid #e6e6e6;border-top:none">
     <p style="margin:0 0 4px">${esc(intro)}</p>
     ${bloques}
+    ${boton}
   </div></div>`;
   return { subject, text, html };
 }

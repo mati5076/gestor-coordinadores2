@@ -16,8 +16,9 @@ export type RiskyStudent = { rut: string; nombre: string; nivel: "amarillo" | "r
  */
 export async function getHighRiskStudents(scope?: Pick<Scope, "studentWhere" | "atencionWhere">): Promise<RiskyStudent[]> {
   const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany({ where: scope?.studentWhere, include: withMaterias }),
-    prisma.atencion.findMany({ where: scope?.atencionWhere }),
+    // Sin `scope` (p. ej. el correo del cron) se consideran todos, pero nunca los eliminados.
+    prisma.student.findMany({ where: scope?.studentWhere ?? { deletedAt: null }, include: withMaterias }),
+    prisma.atencion.findMany({ where: scope?.atencionWhere ?? { deletedAt: null, student: { deletedAt: null } } }),
   ]);
 
   const students = studentsRaw.map(toStudentDTO);
