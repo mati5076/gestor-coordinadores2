@@ -56,8 +56,7 @@ export function TipoDuracionChart({ data, promedioGeneral }: { data: { tipo: str
           <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} min`} width={52} allowDecimals />
           <Tooltip cursor={{ fill: "var(--ch-cursor)" }} content={<Tip unit=" min" extra={(p) => (typeof p.n === "number" ? `${p.n} atención(es) en este tipo` : null)} />} />
           {promedioGeneral !== undefined && promedioGeneral > 0 && (
-            <ReferenceLine y={promedioGeneral} stroke="var(--ch-neutral)" strokeDasharray="5 4" ifOverflow="extendDomain"
-              label={{ value: `Promedio general ${promedioGeneral} min`, position: "insideTopRight", fontSize: 11, className: "chart-ref-label" }} />
+            <ReferenceLine y={promedioGeneral} stroke="var(--ch-neutral)" strokeDasharray="5 4" ifOverflow="extendDomain" />
           )}
           <Bar dataKey="prom" name="Promedio" radius={[8, 8, 0, 0]} maxBarSize={64}>
             {data.map((_, i) => <Cell key={i} fill={BAR_COLORS[i % BAR_COLORS.length]} />)}
