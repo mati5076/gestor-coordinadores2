@@ -9,10 +9,10 @@ import type { SessionUser } from "@/components/AppShell";
 
 /**
  * BARRA SUPERIOR: logo + módulos principales (pestañas con subrayado en el activo) y, a la derecha,
- * avisos (campana con contador), modo claro/oscuro y avatar del usuario.
+ * modo claro/oscuro y avatar del usuario.
  * En el celular se divide en dos filas: marca + herramientas arriba y los módulos (con desplazamiento) abajo.
  */
-export default function TopNav({ user, alertCount = 0 }: { user: SessionUser | null; alertCount?: number }) {
+export default function TopNav({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const modules = modulesFor(!!user?.isAdmin);
   const active = moduleForPath(pathname);
@@ -36,10 +36,6 @@ export default function TopNav({ user, alertCount = 0 }: { user: SessionUser | n
           ))}
         </nav>
         <div className="topnav-tools">
-          <Link href="/alertas" className="icon-btn" aria-label={alertCount ? `Alertas (${alertCount})` : "Alertas"} title="Alertas">
-            <Icon name="bell" size={19} />
-            {alertCount > 0 && <span className="notif-badge">{alertCount > 99 ? "99+" : alertCount}</span>}
-          </Link>
           <ThemeToggle className="icon-btn theme-toggle" />
           {user && <Link href="/perfil" className="topnav-avatar" title="Mi perfil" aria-label={`Mi perfil (${user.nombre})`}>{initials(user.nombre)}</Link>}
         </div>

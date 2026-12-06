@@ -186,14 +186,14 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
             <button type="button" className="btn btn-sm" onClick={limpiar} style={{ marginLeft: 6 }}>Limpiar filtros</button>
           </div>
         ) : (
-          <table>
+          <table className="stack-table stu-table">
             <thead>
               <tr><th>Estudiante</th><th>Carrera</th><th>Materias</th><th>Riesgo</th><th>Atenciones</th><th>Última atención</th><th></th></tr>
             </thead>
             <tbody>
               {list.map((s) => (
                 <tr key={s.rut}>
-                  <td>
+                  <td className="c-name">
                     <Link href={`/estudiantes/${s.rut}`} className="stu-name-cell">
                       <div className="avatar">{initials(s.nombre)}</div>
                       <div>
@@ -202,12 +202,12 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
                       </div>
                     </Link>
                   </td>
-                  <td>{s.carrera}</td>
-                  <td><MateriasCell materias={s.materias} /></td>
-                  <td><RiskChip level={s.riesgo} /></td>
-                  <td>{s.nAtenciones}</td>
-                  <td className="muted">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
-                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td className="c-carrera">{s.carrera}</td>
+                  <td className="c-materias"><MateriasCell materias={s.materias} /></td>
+                  <td className="c-riesgo"><RiskChip level={s.riesgo} /></td>
+                  <td className="c-n" data-label="Atenciones">{s.nAtenciones}</td>
+                  <td className="c-last muted" data-label="Última atención">{s.ultimaAtencion ? fmtDate(s.ultimaAtencion) : "—"}</td>
+                  <td className="c-actions" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <StudentFormModal existing={s} carreras={carrerasEditables} canDelete={canDelete} trigger={<button className="btn btn-sm">Editar</button>} />{" "}
                     {canDelete && <><DeleteStudentButton rut={s.rut} nombre={s.nombre} />{" "}</>}
                     <Link href={`/estudiantes/${s.rut}`} className="muted">Ver ficha →</Link>
