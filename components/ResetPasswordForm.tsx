@@ -1,6 +1,7 @@
 "use client";
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
+import PasswordInput from "@/components/PasswordInput";
 import { resetPasswordAction } from "@/app/cambiar-password/actions";
 
 function SubmitButton() {
@@ -30,11 +31,11 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       <input type="hidden" name="token" value={token} />
       <div className="field">
         <label>Contraseña nueva</label>
-        <input required type="password" name="password" minLength={6} autoComplete="new-password" autoFocus />
+        <PasswordInput required name="password" minLength={6} autoComplete="new-password" autoFocus />
       </div>
       <div className="field">
         <label>Repite la contraseña</label>
-        <input required type="password" name="password2" minLength={6} autoComplete="new-password" />
+        <PasswordInput required name="password2" minLength={6} autoComplete="new-password" />
       </div>
       {state?.error && <div className="auth-error">{state.error}</div>}
       <SubmitButton />

@@ -1,8 +1,9 @@
 "use client";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
-  LabelList, ReferenceLine, Legend,
+  LabelList, ReferenceLine, ReferenceDot, Legend, AreaChart, Area,
 } from "recharts";
+import type { SerieMes } from "@/lib/dashboard-extra";
 
 /**
  * Gráficos del Panel general. Los colores salen de variables CSS (--ch-*) definidas en globals.css,
@@ -16,8 +17,10 @@ const C = {
   green: "var(--ch-green)",
   neutral: "var(--ch-neutral)",
   blue: "var(--ch-blue)",
+  orange: "var(--ch-orange)",
 };
-const BAR_COLORS = [C.red, C.blue, C.amber, C.green, C.neutral];
+// Acentos del rediseño: azul y naranja primero; verde / gris para el resto.
+const BAR_COLORS = [C.blue, C.orange, C.green, C.neutral, C.amber];
 
 const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
@@ -52,7 +55,7 @@ export function TipoDuracionChart({ data, promedioGeneral }: { data: { tipo: str
       <ResponsiveContainer width="100%" height={270}>
         <BarChart data={data} margin={{ top: 26, right: 16, left: 0, bottom: 4 }} barCategoryGap="32%">
           <CartesianGrid strokeDasharray="3 4" vertical={false} />
-          <XAxis dataKey="tipo" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} tickMargin={8} />
+          <XAxis dataKey="tipo" tick={{ fontSize: 11 }} interval={0} axisLine={false} tickLine={false} tickMargin={8} />
           <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} min`} width={52} allowDecimals />
           <Tooltip cursor={{ fill: "var(--ch-cursor)" }} content={<Tip unit=" min" extra={(p) => (typeof p.n === "number" ? `${p.n} atención(es) en este tipo` : null)} />} />
           {promedioGeneral !== undefined && promedioGeneral > 0 && (
@@ -177,10 +180,48 @@ export function TopEstudiantesChart({ data }: { data: { nombre: string; count: n
           <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
           <Tooltip cursor={{ fill: "var(--ch-cursor)" }} content={<Tip extra={(p) => (typeof p.nombre === "string" ? p.nombre : null)} />} />
           <Bar dataKey="count" name="Atenciones" radius={[0, 8, 8, 0]} maxBarSize={28}>
-            {rows.map((_, i) => <Cell key={i} fill={i === 0 ? C.red : C.blue} fillOpacity={i === 0 ? 1 : Math.max(0.45, 0.9 - i * 0.12)} />)}
+            {rows.map((_, i) => <Cell key={i} fill={i === 0 ? C.orange : C.blue} fillOpacity={i === 0 ? 1 : Math.max(0.45, 0.9 - i * 0.12)} />)}
             <LabelList dataKey="count" position="right" className="chart-bar-label" />
           </Bar>
         </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/* ───────── 5. Gráfico de líneas comparativo: atenciones registradas vs casos cerrados por mes ───────── */
+export function AtencionesLineChart({ data }: { data: SerieMes[] }) {
+  const hay = data.some((d) => d.registradas > 0 || d.cerradas > 0);
+  if (!hay) return <div className="empty-state">Sin atenciones en los últimos meses.</div>;
+  // Punto más alto de «registradas»: se destaca con su valor, como en la referencia.
+  const pico = data.reduce((m, d) => (d.registradas > m.registradas ? d : m), data[0]);
+  return (
+    <div className="chart-box">
+      <ResponsiveContainer width="100%" height={290}>
+        <AreaChart data={data} margin={{ top: 26, right: 18, left: 0, bottom: 4 }}>
+          <defs>
+            <linearGradient id="gradRegistradas" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--ch-blue)" stopOpacity={0.32} />
+              <stop offset="100%" stopColor="var(--ch-blue)" stopOpacity={0.02} />
+            </linearGradient>
+            <linearGradient id="gradCerradas" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--ch-orange)" stopOpacity={0.28} />
+              <stop offset="100%" stopColor="var(--ch-orange)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 4" vertical={false} />
+          <XAxis dataKey="mes" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} tickMargin={8} />
+          <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} width={34} />
+          <Tooltip cursor={{ stroke: "var(--line-strong)", strokeDasharray: "4 4" }} content={<Tip />} />
+          <Area type="monotone" dataKey="registradas" name="Registradas" stroke="var(--ch-blue)" strokeWidth={3} fill="url(#gradRegistradas)"
+            dot={{ r: 3.5, fill: "var(--surface)", stroke: "var(--ch-blue)", strokeWidth: 2 }} activeDot={{ r: 6 }} />
+          <Area type="monotone" dataKey="cerradas" name="Cerradas" stroke="var(--ch-orange)" strokeWidth={3} fill="url(#gradCerradas)"
+            dot={{ r: 3.5, fill: "var(--surface)", stroke: "var(--ch-orange)", strokeWidth: 2 }} activeDot={{ r: 6 }} />
+          {pico.registradas > 0 && (
+            <ReferenceDot x={pico.mes} y={pico.registradas} r={6} fill="var(--ch-blue)" stroke="var(--surface)" strokeWidth={3}
+              label={{ value: String(pico.registradas), position: "top", className: "chart-bar-label", fontSize: 12.5 }} />
+          )}
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   );

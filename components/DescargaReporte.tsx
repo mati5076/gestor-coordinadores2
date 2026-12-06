@@ -1,18 +1,12 @@
 "use client";
 import { useState } from "react";
 
-const FORMATOS = [
-  { f: "xlsx", label: "Excel" },
-  { f: "pdf", label: "PDF" },
-  { f: "docx", label: "Word" },
-];
-
-/** Botones de descarga del reporte del panel (Excel, PDF, Word). `coordinador`: id, «global» o «todos». Solo se muestra al administrador. */
+/** Botón de descarga del reporte del panel, solo en PDF (formato INACAP). `coordinador`: id, «global» o «todos». Solo se muestra al administrador. */
 export default function DescargaReporte({ coordinador, compact = false }: { coordinador: string; compact?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  async function bajar(f: string) {
+  async function bajar(f: string = "pdf") {
     setBusy(f); setError("");
     try {
       const res = await fetch(`/api/reportes/panel?formato=${f}&coordinador=${encodeURIComponent(coordinador)}`);
@@ -32,10 +26,7 @@ export default function DescargaReporte({ coordinador, compact = false }: { coor
 
   return (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-      {!compact && <span className="muted" style={{ fontSize: 12.5 }}>Descargar:</span>}
-      {FORMATOS.map(({ f, label }) => (
-        <button key={f} type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => bajar(f)}>{busy === f ? "Generando…" : label}</button>
-      ))}
+      <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => bajar("pdf")}>{busy ? "Generando PDF…" : compact ? "PDF" : "Descargar PDF"}</button>
       {error && <span style={{ color: "var(--danger, #c00)", fontSize: 12 }}>{error}</span>}
     </span>
   );

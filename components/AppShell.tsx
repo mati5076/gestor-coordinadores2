@@ -39,7 +39,7 @@ export default function AppShell({
     <DialogProvider>
     <div id="shell">
       {/* Nivel 1: módulos */}
-      <TopNav user={user} />
+      <TopNav user={user} alertCount={user?.isAdmin ? (auditAlerts?.length ?? 0) : riskyStudents.length} />
 
       <div className="shell-body">
         {/* Nivel 2: opciones del módulo (useSearchParams exige Suspense) */}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { createStudent, updateStudent, deleteStudent } from "@/app/estudiantes/actions";
 import { deleteDialogOptions } from "@/components/DeleteStudentButton";
 import { useRouter, usePathname } from "next/navigation";
-import { MODALIDADES, ASISTENCIA_CRITICA } from "@/lib/logic";
+import { MODALIDADES } from "@/lib/logic";
 import { formatRut } from "@/lib/rut";
 import { useDialog } from "@/components/Dialog";
 
@@ -186,7 +186,7 @@ function MateriaCard({ index, m, onChange, onRemove }: { index: number; m: Mater
   const preset = MODALIDADES.find((x) => x.value === m.modalidad);
   const esOnline = m.modalidad === "online";
   const esOtra = m.modalidad === "otra";
-  const minMostrado = esOtra ? m.asistenciaMinima : preset?.min != null ? String(preset.min) : m.modalidad === "" ? String(ASISTENCIA_CRITICA) : "";
+  const minMostrado = esOtra ? m.asistenciaMinima : preset?.min != null ? String(preset.min) : "";
 
   return (
     <div className="materia-card">
@@ -202,7 +202,7 @@ function MateriaCard({ index, m, onChange, onRemove }: { index: number; m: Mater
         <div className="field">
           <label>Tipo de materia</label>
           <select value={m.modalidad} onChange={(e) => onChange({ modalidad: e.target.value })}>
-            <option value="">Sin definir (mínimo {ASISTENCIA_CRITICA}%)</option>
+            <option value="">Sin definir</option>
             {MODALIDADES.map((x) => <option key={x.value} value={x.value}>{x.label}{x.value !== "otra" ? ` — ${x.min === null ? "sin asistencia" : x.min + "%"}` : ""}</option>)}
           </select>
         </div>
@@ -215,7 +215,7 @@ function MateriaCard({ index, m, onChange, onRemove }: { index: number; m: Mater
             value={esOnline ? "" : minMostrado}
             onChange={(e) => onChange({ asistenciaMinima: e.target.value })}
             disabled={!esOtra}
-            placeholder={esOnline ? "No aplica (online)" : esOtra ? "Ej: 80" : ""}
+            placeholder={esOnline ? "No aplica (online)" : esOtra ? "Ej: 80" : "Sin mínimo (define el tipo)"}
           />
         </div>
         <div className="field">

@@ -6,6 +6,8 @@ import { isAdminEmail } from "@/lib/auth";
 import { PANEL_BLOQUES, PERMISOS, type PanelClave } from "@/lib/permisos";
 import { fmtMin, segToHHMMSS } from "@/lib/duration";
 import { formatRut } from "@/lib/rut";
+import { todayStr } from "@/lib/logic";
+import { carrerasConMasAtenciones, serieMensual, proximosSeguimientos, type SerieMes } from "@/lib/dashboard-extra";
 
 // ============================================================================
 // Cálculo del Panel general (lo usan app/page.tsx y los reportes descargables Excel / PDF / Word).
@@ -94,6 +96,38 @@ export const BLOQUES_INFO: Record<PanelClave, { que: string; calculo: string }> 
   },
 };
 
+/**
+ * Explicación de los elementos NUEVOS del panel rediseñado (indicador de carreras, gráfico por mes, próximos seguimientos y
+ * atenciones recientes). No son bloques que el administrador pueda ocultar por separado, por eso no están en BLOQUES_INFO.
+ */
+export const BLOQUES_NUEVOS_INFO: { clave: "carreras" | "serie" | "riesgoDist" | "seguimientos" | "recientes"; titulo: string; que: string; calculo: string }[] = [
+  {
+    clave: "carreras", titulo: "Carreras con más atenciones",
+    que: "Las 3 carreras cuyos estudiantes concentran más atenciones: sirve para ver dónde se está dedicando más tiempo de atención.",
+    calculo: "Se cuenta cada atención en la carrera del estudiante atendido y se ordenan de mayor a menor. El porcentaje es la parte que representa cada carrera sobre el total de atenciones consideradas. Se muestra junto con «Atenciones por estudiante» (si ese bloque está oculto, tampoco aparece).",
+  },
+  {
+    clave: "serie", titulo: "Atenciones por mes (registradas vs cerradas)",
+    que: "Gráfico de líneas que compara, mes a mes, cuántas atenciones se registraron y cuántos casos se cerraron en los últimos 6 meses.",
+    calculo: "«Registradas» cuenta las atenciones según la fecha en que se hicieron; «Cerradas» cuenta los casos según su fecha de cierre. El mes en curso aparece incompleto, por eso suele verse más bajo.",
+  },
+  {
+    clave: "riesgoDist", titulo: "Riesgo de los estudiantes",
+    que: "Reparto de los estudiantes entre sin riesgo, riesgo medio y riesgo alto.",
+    calculo: "Se usa el nivel de riesgo de cada estudiante (el de su peor materia, o el asignado a mano), igual que en el indicador «Estudiantes en riesgo».",
+  },
+  {
+    clave: "seguimientos", titulo: "Próximos seguimientos",
+    que: "Seguimientos comprometidos con estudiantes cuyo caso todavía no está cerrado, para saber a quién hay que contactar pronto.",
+    calculo: "Atenciones abiertas o en seguimiento con fecha de seguimiento comprometida. Se muestran primero las próximas (de la más cercana a la más lejana) y después las ya vencidas, que se marcan como tales.",
+  },
+  {
+    clave: "recientes", titulo: "Atenciones recientes",
+    que: "Los últimos registros de atención, con estudiante, tipo, tema, responsable, duración y estado.",
+    calculo: "Las atenciones más recientes por fecha de atención (de las que cuentan en este panel).",
+  },
+];
+
 export type KpiRow = { clave: PanelClave; label: string; valor: string; detalle: string };
 export type ChartRow = { etiqueta: string; valor: number; texto: string };
 export type GraficoSec = { clave: PanelClave; titulo: string; descripcion: string; filas: ChartRow[]; nota?: string };
@@ -105,6 +139,8 @@ export type FichaCoordinador = {
   permisos: { label: string; activo: boolean }[];
   ocultos: string[];
 };
+
+export type SeguimientoRow = { fecha: string; estudiante: string; tema: string; cuando: string };
 
 export type PanelReporte = {
   /** «Panel general (todos)» o «Ficha de <nombre>». */
@@ -121,6 +157,12 @@ export type PanelReporte = {
   atenciones: AtencionRow[];
   /** Bloques ocultos (no se imprimen) para ese coordinador. */
   bloquesOcultos: string[];
+  /** Carreras con más atenciones (vacío si el bloque está oculto para ese coordinador). */
+  carreras: ChartRow[];
+  /** Atenciones registradas vs cerradas por mes (últimos 6 meses). */
+  serieMensual: SerieMes[];
+  /** Próximos seguimientos comprometidos (casos no cerrados). */
+  seguimientos: SeguimientoRow[];
 };
 
 const ESTADO: Record<string, string> = { abierto: "Abierto", seguimiento: "En seguimiento", cerrado: "Cerrado" };
@@ -139,6 +181,11 @@ export async function buildPanelReporte(adminScope: Scope, coord: Coordinador | 
   const individual = !!coord;
   const dueno = coord?.nombre ?? adminScope.nombre;
   const c = await calcularPanel(alcance, individual, dueno);
+  return armarReporte(c, { alcance, individual, coord });
+}
+
+/** Arma el reporte a partir de los datos ya calculados (sin acceso a la base de datos). */
+export function armarReporte(c: PanelCalc, { alcance, individual, coord, hoy = todayStr() }: { alcance: Pick<Scope, "carreras" | "permisos">; individual: boolean; coord: Coordinador | null; hoy?: string }): PanelReporte {
   const ocultos = new Set<PanelClave>(coord ? alcance.permisos.panelOcultos : []);
   const ver = (k: PanelClave) => !ocultos.has(k);
   const { k, riesgo, alerts, alertasPorTipo } = c;
@@ -209,6 +256,14 @@ export async function buildPanelReporte(adminScope: Scope, coord: Coordinador | 
     totalEstudiantes: c.students.length, totalAtenciones: c.propias.length,
     estudiantes, atenciones,
     bloquesOcultos: ficha?.ocultos ?? [],
+    carreras: ver("atencionesPorEstudiante")
+      ? carrerasConMasAtenciones(c.propias, c.students).map((r) => ({ etiqueta: r.carrera, valor: r.count, texto: `${r.count} atención(es) · ${r.pct}%` }))
+      : [],
+    serieMensual: serieMensual(c.propias, hoy),
+    seguimientos: proximosSeguimientos(c.propias, c.students, hoy, 8).map((s) => ({
+      fecha: dmy(s.fecha), estudiante: s.nombre, tema: s.tema,
+      cuando: s.dias === 0 ? "Hoy" : s.dias === 1 ? "Mañana" : s.dias > 0 ? `En ${s.dias} días` : s.vencido ? `Vencido (hace ${-s.dias} d)` : "",
+    })),
   };
 }
 

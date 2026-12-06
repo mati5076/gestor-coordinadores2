@@ -49,6 +49,8 @@ export type NavModule = {
   icon: IconName;
   /** Solo la cuenta administradora ve este módulo (igual que antes). */
   adminOnly?: boolean;
+  /** No aparece como pestaña en la barra superior (se llega por otro lado, p. ej. «Mi perfil» desde el avatar). */
+  hidden?: boolean;
   /** ¿Esta ruta pertenece al módulo? (incluye subrutas, p. ej. la ficha /estudiantes/[rut]) */
   match: (pathname: string) => boolean;
   /** Título del bloque lateral y sus opciones. */
@@ -127,9 +129,15 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "acciones", label: "Historial de acciones", icon: "list", path: "/admin/bitacora" },
     ],
   },
+  {
+    // «Mi perfil»: se abre desde el avatar / el nombre de usuario, no desde las pestañas.
+    key: "perfil", label: "Mi perfil", href: "/perfil", icon: "user", hidden: true, sideTitle: "Mi perfil",
+    match: (p) => p === "/perfil",
+    sub: [{ vista: "", label: "Datos y contraseña", icon: "key" }],
+  },
 ];
 
-export const modulesFor = (isAdmin: boolean) => NAV_MODULES.filter((m) => !m.adminOnly || isAdmin);
+export const modulesFor = (isAdmin: boolean) => NAV_MODULES.filter((m) => !m.hidden && (!m.adminOnly || isAdmin));
 
 export const moduleForPath = (pathname: string): NavModule | undefined => NAV_MODULES.find((m) => m.match(pathname));
 

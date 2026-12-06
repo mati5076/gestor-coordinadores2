@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useFormState, useFormStatus } from "react-dom";
+import PasswordInput from "@/components/PasswordInput";
 import { loginAction, requestPasswordResetAction } from "./actions";
 
 function SubmitButton() {
@@ -53,7 +54,7 @@ export default function LoginPage({ searchParams }: { searchParams?: { deshabili
           </div>
           <div className="field">
             <label>Contraseña</label>
-            <input required type="password" name="password" autoComplete="current-password" />
+            <PasswordInput required name="password" autoComplete="current-password" />
           </div>
           {searchParams?.deshabilitada && !state?.error && (
             <div className="auth-error">Tu cuenta fue deshabilitada por el administrador. Contacta a admin@inacapmail.cl.</div>

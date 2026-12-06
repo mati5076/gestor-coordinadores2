@@ -1,12 +1,20 @@
 // ============================================================================
-// Generador de PDF sin dependencias (solo zlib de Node). Fuente estándar Helvetica (WinAnsi), A4 vertical.
-// Dibuja: títulos, párrafos con ajuste de línea, tarjetas de indicadores, gráficos de barras horizontales y tablas con salto de página.
+// Generador de PDF sin dependencias (solo zlib de Node) con el FORMATO INACAP: tamaño carta, márgenes de 2,5 cm,
+// portada con el fondo institucional, logotipo «inacap» arriba a la derecha en las demás páginas y franja roja al pie con el número de página.
+// Fuente estándar Helvetica (WinAnsi). Dibuja: títulos, párrafos con ajuste de línea, tarjetas de indicadores,
+// gráficos de barras horizontales y tablas con salto de página.
 // ============================================================================
 import { deflateSync } from "node:zlib";
-import { BLOQUES_INFO, type Reporte, type PanelReporte } from "@/lib/panel";
+import { BLOQUES_INFO, BLOQUES_NUEVOS_INFO, type Reporte, type PanelReporte } from "@/lib/panel";
 import { PANEL_BLOQUES } from "@/lib/permisos";
+import { PORTADA_JPG, LOGO_JPG, PORTADA_PX, LOGO_PX } from "@/lib/reporte/assets";
 
-const W = 595.28, H = 841.89, M = 40;
+// Formato INACAP (medidas tomadas de la plantilla Word): carta 612×792 pt, márgenes de 2,5 cm.
+const W = 612, H = 792, M = 70.9;
+const TOP = 80;          // el contenido empieza bajo el logotipo del encabezado
+const BOTTOM = 64;       // y termina sobre el pie de página
+const PIE_TEXTO = "Seguimiento de Atención Estudiantil";
+const LOGO_W = 116.3, LOGO_H = 31.4;        // tamaño del logotipo en el encabezado
 const RED = [0.89, 0.02, 0.07], DARK = [0.17, 0.17, 0.17], GREY = [0.45, 0.45, 0.45], LIGHT = [0.95, 0.95, 0.95];
 type RGB = number[];
 
@@ -57,14 +65,27 @@ class Doc {
   pages: string[] = [];
   cur = "";
   y = 0;
-  footer: string;
-  constructor(footer: string) { this.footer = footer; this.newPage(); }
+  constructor() { this.y = H - TOP; }
+  /** La primera página es la portada (se dibuja con el fondo institucional y sin pie de página). */
   newPage() {
-    if (this.cur) this.pages.push(this.cur);
+    this.pages.push(this.cur);
     this.cur = "";
-    this.y = H - M;
+    this.y = H - TOP;
   }
-  need(h: number) { if (this.y - h < M + 14) this.newPage(); }
+  need(h: number) { if (this.y - h < BOTTOM) this.newPage(); }
+  /** Portada: título, subtítulo y datos del reporte sobre el fondo institucional. */
+  portada(titulo: string[], subtitulo: string, datos: string[]) {
+    let y = H - 292;
+    for (const l of titulo) { this.text(M, y, l, 30, { bold: true, color: DARK }); y -= 36; }
+    this.cur += `${col(RED)} rg ${M} ${(y + 12).toFixed(2)} 64 3.5 re f\n`;
+    y -= 14;
+    for (const l of wrap(subtitulo, W - 2 * M, 13).slice(0, 2)) { this.text(M, y, l, 13, { color: GREY }); y -= 18; }
+    this.y = Math.min(y - 40, H - 392);
+    for (const d of datos) {
+      for (const l of wrap(d, W - 2 * M, 10).slice(0, 6)) { this.text(M, this.y, l, 10, { color: DARK }); this.y -= 14; }
+      this.y -= 4;
+    }
+  }
   text(x: number, y: number, t: string, size: number, o: { bold?: boolean; color?: RGB } = {}) {
     this.cur += `BT /${o.bold ? "F2" : "F1"} ${size} Tf ${col(o.color ?? DARK)} rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${escPdf(t)}) Tj ET\n`;
   }
@@ -80,7 +101,7 @@ class Doc {
     this.y -= o.gap ?? 3;
   }
   kpis(items: { label: string; valor: string; detalle: string }[]) {
-    const cols = 3, gap = 10, w = (W - 2 * M - gap * (cols - 1)) / cols, h = 70;
+    const cols = 3, gap = 8, w = (W - 2 * M - gap * (cols - 1)) / cols, h = 70;
     for (let i = 0; i < items.length; i += cols) {
       this.need(h + 10);
       items.slice(i, i + cols).forEach((k, j) => {
@@ -121,7 +142,7 @@ class Doc {
     rows.forEach((r, ri) => {
       const cells = r.map((c, i) => wrap(c, ws[i] - 8, size));
       const h = Math.max(...cells.map((c) => c.length)) * (size + 2.5) + 6;
-      if (this.y - h < M + 14) { this.newPage(); drawHead(); }
+      if (this.y - h < BOTTOM) { this.newPage(); drawHead(); }
       if (ri % 2 === 0) this.rect(M, this.y - h, W - 2 * M, h, LIGHT);
       let x = M;
       cells.forEach((lines, i) => { lines.forEach((l, n) => this.text(x + 4, this.y - 3 - size - n * (size + 2.5), l, size)); x += ws[i]; });
@@ -130,20 +151,37 @@ class Doc {
     this.y -= 8;
   }
   build(): Buffer {
-    this.pages.push(this.cur);
     const objs: Buffer[] = [];
     const add = (s: string | Buffer) => { objs.push(Buffer.isBuffer(s) ? s : Buffer.from(s, "latin1")); return objs.length; };
     add("<< /Type /Catalog /Pages 2 0 R >>");
     add(""); // 2: Pages (se completa abajo)
     add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"); // 3
     add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"); // 4
+    const jpg = (b64: string, [w, h]: readonly [number, number]) => {
+      const data = Buffer.from(b64, "base64");
+      return add(Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.length} >>\nstream\n`, "latin1"), data, Buffer.from("\nendstream", "latin1")]));
+    };
+    const imPortada = jpg(PORTADA_JPG, PORTADA_PX); // 5
+    const imLogo = jpg(LOGO_JPG, LOGO_PX);          // 6
     const kids: number[] = [];
     this.pages.forEach((content, i) => {
-      const foot = `${this.footer}   ·   Página ${i + 1} de ${this.pages.length}`;
-      const body = content + `BT /F1 7.5 Tf ${col(GREY)} rg ${M} 24 Td (${escPdf(foot)}) Tj ET\n`;
+      let body: string;
+      if (i === 0) {
+        // Portada: fondo institucional a página completa, sin encabezado ni pie.
+        body = `q ${W} 0 0 ${H} 0 0 cm /Im1 Do Q\n` + content;
+      } else {
+        // Encabezado: logotipo a la derecha (misma posición que la plantilla). Pie: franja roja, nombre del sistema y número de página.
+        const logoX = W - M - LOGO_W + 3, logoY = H - 22.3 - LOGO_H;
+        const num = String(i + 1);
+        body = content
+          + `q ${LOGO_W} 0 0 ${LOGO_H} ${logoX.toFixed(2)} ${logoY.toFixed(2)} cm /Im2 Do Q\n`
+          + `${col(RED)} rg 0 0 ${W} 21.4 re f\n`
+          + `BT /F1 10 Tf ${col(DARK)} rg ${((W - textWidth(PIE_TEXTO, 10)) / 2).toFixed(2)} 44 Td (${escPdf(PIE_TEXTO)}) Tj ET\n`
+          + `BT /F1 10 Tf ${col(DARK)} rg ${(W - M - textWidth(num, 10)).toFixed(2)} 30 Td (${escPdf(num)}) Tj ET\n`;
+      }
       const z = deflateSync(Buffer.from(body, "latin1"));
       const cid = add(Buffer.concat([Buffer.from(`<< /Length ${z.length} /Filter /FlateDecode >>\nstream\n`, "latin1"), z, Buffer.from("\nendstream", "latin1")]));
-      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`));
+      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 ${imPortada} 0 R /Im2 ${imLogo} 0 R >> >> /Contents ${cid} 0 R >>`));
     });
     objs[1] = Buffer.from(`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] >>`, "latin1");
     let out = Buffer.from("%PDF-1.4\n", "latin1");
@@ -171,36 +209,70 @@ function seccion(d: Doc, s: PanelReporte) {
   d.h2("Indicadores");
   d.p(`${s.totalEstudiantes} estudiantes · ${s.totalAtenciones} atenciones consideradas · Riesgo: ${s.riesgo.alto} alto, ${s.riesgo.medio} medio, ${s.riesgo.bajo} sin riesgo.`, { color: GREY });
   if (s.kpis.length) d.kpis(s.kpis); else d.p("No hay indicadores habilitados en este panel.", { color: GREY });
+  if (s.carreras.length) {
+    d.h2("Carreras con más atenciones");
+    d.p("Las carreras cuyos estudiantes concentran más atenciones", { color: GREY, size: 8.5 });
+    d.bars(s.carreras);
+  }
+  d.h2("Atenciones por mes");
+  d.p("Atenciones registradas frente a casos cerrados · últimos 6 meses (el mes en curso está incompleto)", { color: GREY, size: 8.5 });
+  d.table(["Mes", "Registradas", "Cerradas"], [40, 30, 30], s.serieMensual.map((m) => [m.mes, String(m.registradas), String(m.cerradas)]));
+  d.h2("Riesgo de los estudiantes");
+  d.bars([
+    { etiqueta: "Riesgo alto", valor: s.riesgo.alto, texto: String(s.riesgo.alto) },
+    { etiqueta: "Riesgo medio", valor: s.riesgo.medio, texto: String(s.riesgo.medio) },
+    { etiqueta: "Sin riesgo", valor: s.riesgo.bajo, texto: String(s.riesgo.bajo) },
+  ]);
   for (const g of s.graficos) {
     d.h2(g.titulo);
     d.p(g.descripcion + (g.nota ? ` · ${g.nota}` : ""), { color: GREY, size: 8.5 });
     d.bars(g.filas);
   }
+  d.h2(`Próximos seguimientos (${s.seguimientos.length})`);
+  if (s.seguimientos.length) d.table(["Fecha", "Estudiante", "Tema", "Cuándo"], [14, 30, 32, 24], s.seguimientos.map((x) => [x.fecha, x.estudiante, x.tema, x.cuando]));
+  else d.p("No hay seguimientos comprometidos pendientes.", { color: GREY });
   const enRiesgo = s.estudiantes.filter((e) => e.riesgo !== "Sin riesgo");
   d.h2(`Estudiantes en riesgo (${enRiesgo.length})`);
   if (enRiesgo.length) {
     d.table(["Estudiante", "RUT", "Carrera", "Riesgo", "Motivos"], [22, 13, 20, 11, 44], enRiesgo.slice(0, MAX_FILAS).map((e) => [e.nombre, e.rut, e.carrera, e.riesgo, e.motivos]));
-    if (enRiesgo.length > MAX_FILAS) d.p(`Se muestran ${MAX_FILAS} de ${enRiesgo.length}. La lista completa está en el archivo Excel.`, { color: GREY, size: 8 });
+    if (enRiesgo.length > MAX_FILAS) d.p(`Se muestran ${MAX_FILAS} de ${enRiesgo.length} estudiantes en riesgo. La lista completa está en el módulo Estudiantes.`, { color: GREY, size: 8 });
   } else d.p("No hay estudiantes en riesgo.", { color: GREY });
-  d.h2(`Últimas atenciones (${s.atenciones.length})`);
+  d.h2(`Atenciones recientes (${s.atenciones.length})`);
   if (s.atenciones.length) {
     d.table(["Fecha", "Estudiante", "Tipo", "Tema", "Duración", "Estado"], [10, 24, 11, 31, 10, 14], s.atenciones.slice(0, MAX_FILAS).map((a) => [a.fecha, a.estudiante, a.tipo, a.tema, a.duracion, a.estado]));
-    if (s.atenciones.length > MAX_FILAS) d.p(`Se muestran las ${MAX_FILAS} más recientes de ${s.atenciones.length}. El detalle completo está en el archivo Excel.`, { color: GREY, size: 8 });
+    if (s.atenciones.length > MAX_FILAS) d.p(`Se muestran las ${MAX_FILAS} más recientes de ${s.atenciones.length}. El detalle completo está en el módulo Atenciones.`, { color: GREY, size: 8 });
   } else d.p("Sin atenciones registradas.", { color: GREY });
 }
 
 export function buildPdf(r: Reporte): Buffer {
-  const d = new Doc(`Seguimiento estudiantil · ${r.generado}`);
-  d.h1("Reporte del Panel general");
-  d.p(`Generado el ${r.generado} por ${r.generadoPor}.`, { color: GREY });
-  d.p(`Contiene ${r.secciones.length === 1 ? "1 panel" : `${r.secciones.length} paneles`}: ${r.secciones.map((s) => s.titulo).join("; ")}.`);
-  d.h2("¿Qué muestra cada bloque del panel?");
+  const d = new Doc();
+  // Portada con el fondo institucional INACAP.
+  const nombres = r.secciones.map((x) => x.titulo);
+  d.portada(
+    ["Reporte del", "Panel general"],
+    "Seguimiento de atención estudiantil",
+    [
+      `Generado el ${r.generado} por ${r.generadoPor}.`,
+      `Contiene ${r.secciones.length === 1 ? "1 panel" : `${r.secciones.length} paneles`}: ${nombres.slice(0, 4).join("; ")}${nombres.length > 4 ? `; y ${nombres.length - 4} más` : ""}.`,
+    ],
+  );
+  d.newPage();
+  d.h1("¿Qué muestra cada bloque del panel?");
+  d.p("Esta guía explica qué mide cada indicador y gráfico, y cómo se calcula.", { color: GREY });
   const usados = new Set(r.secciones.flatMap((s) => s.kpis.map((k) => k.clave).concat(s.graficos.map((g) => g.clave))));
   for (const b of PANEL_BLOQUES.filter((b) => usados.has(b.clave))) {
     d.p(b.label, { bold: true, gap: 0 });
     d.p(`Qué mide: ${BLOQUES_INFO[b.clave].que}`, { gap: 0, x: M + 8, size: 8.8 });
     d.p(`Cómo se calcula: ${BLOQUES_INFO[b.clave].calculo}`, { x: M + 8, size: 8.8, gap: 5 });
   }
+  d.h2("Elementos nuevos del panel");
+  const hayCarreras = r.secciones.some((s) => s.carreras.length > 0);
+  for (const b of BLOQUES_NUEVOS_INFO.filter((b) => b.clave !== "carreras" || hayCarreras)) {
+    d.p(b.titulo, { bold: true, gap: 0 });
+    d.p(`Qué mide: ${b.que}`, { gap: 0, x: M + 8, size: 8.8 });
+    d.p(`Cómo se calcula: ${b.calculo}`, { x: M + 8, size: 8.8, gap: 5 });
+  }
   for (const s of r.secciones) { d.newPage(); seccion(d, s); }
+  d.pages.push(d.cur);
   return d.build();
 }

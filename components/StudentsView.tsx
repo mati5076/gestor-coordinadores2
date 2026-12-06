@@ -36,7 +36,9 @@ function MateriasCell({ materias }: { materias: StudentRow["materias"] }) {
           <div className="m-line" key={m.id ?? i}>
             <span className="m-name">{m.nombre}</span>
             {est === "na" ? (
-              <span className="muted" style={{ fontSize: 11.5 }}>sin asistencia</span>
+              m.modalidad === "online"
+                ? <span className="muted" style={{ fontSize: 11.5 }}>sin asistencia</span>
+                : <span>{fmtPct(m.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>/ sin mínimo</span></span>
             ) : (
               <span style={{ fontWeight: 600, color: est === "critica" ? "var(--rojo)" : est === "baja" ? "var(--amarillo)" : undefined }}>
                 {fmtPct(m.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>/ mín. {asistenciaMinimaDe(m)}%</span>

@@ -68,11 +68,13 @@ export default function Sidebar({ user }: { user: SessionUser | null }) {
 
       {user && (
         <div className="user-badge" data-tour="user">
-          <div className="avatar" title={user.nombre}>{initials(user.nombre)}</div>
-          <div className="user-badge-text side-label">
-            <b>{user.nombre}</b>
-            <span>{user.email}</span>
-          </div>
+          <Link href="/perfil" className="user-badge-link" title="Mi perfil" aria-label={`Mi perfil (${user.nombre})`}>
+            <div className="avatar">{initials(user.nombre)}</div>
+            <div className="user-badge-text side-label">
+              <b>{user.nombre}</b>
+              <span>{user.email}</span>
+            </div>
+          </Link>
           <LogoutButton className="logout-btn" />
         </div>
       )}

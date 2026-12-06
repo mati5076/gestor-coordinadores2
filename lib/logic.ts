@@ -15,7 +15,7 @@ export type MateriaDTO = {
   id?: string;
   nombre: string;
   modalidad?: string | null; // electiva | practica | semipresencial | online | otra | null
-  asistenciaMinima?: number | null; // % mínimo para aprobar la materia (null = online / sin definir)
+  asistenciaMinima?: number | null; // % mínimo para aprobar la materia (null = online / tipo sin definir: sin mínimo)
   asistencia: number; // porcentaje de asistencia (0–100)
   rendimiento: "alto" | "medio" | "bajo";
   evaluacionesPerdidas: number;
@@ -65,8 +65,6 @@ export const RISK_LABEL: Record<RiskLevel, string> = {
   rojo: "Riesgo alto",
 };
 
-/** Mínimo de asistencia que se usa si la materia no tiene modalidad definida (comportamiento anterior). */
-export const ASISTENCIA_CRITICA = 75;
 /** Puntos porcentuales sobre el mínimo hasta los que la asistencia se considera "baja" (riesgo medio). */
 export const ASISTENCIA_MARGEN = 10;
 
@@ -86,10 +84,14 @@ export const modalidadLabel = (m: string | null | undefined) => MODALIDADES.find
 /** Materias online: no llevan asistencia, así que no cuenta para el riesgo ni para las alertas. */
 export const sinAsistencia = (s: Pick<MateriaDTO, "modalidad">) => s.modalidad === "online";
 
-/** % mínimo de asistencia para aprobar la materia del estudiante (null si es online). */
+/**
+ * % mínimo de asistencia para aprobar la materia del estudiante.
+ * null = no hay mínimo: la materia es online o su tipo no se ha definido. Ya NO se asume 75 %
+ * por defecto; mientras no haya mínimo, la asistencia no cuenta para el riesgo ni para las alertas.
+ */
 export function asistenciaMinimaDe(s: Pick<MateriaDTO, "modalidad" | "asistenciaMinima">): number | null {
   if (s.modalidad === "online") return null;
-  return s.asistenciaMinima ?? ASISTENCIA_CRITICA;
+  return s.asistenciaMinima ?? null;
 }
 
 /**

@@ -282,10 +282,10 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         )}
       </Panel>}
 
-      {sec === "fichas" && <Panel title="Fichas y reportes" sub="Descarga la ficha de cada coordinador con su panel general, o el panel general de todos, en Excel, PDF o Word">
+      {sec === "fichas" && <Panel title="Fichas y reportes" sub="Descarga en PDF (formato INACAP) la ficha de cada coordinador con su panel general, o el panel general de todos">
         <p className="section-sub" style={{ marginTop: 0 }}>
           La <b>ficha</b> incluye los datos del coordinador (carreras, permisos y bloques ocultos) y su panel general tal como él lo ve: indicadores, gráficos, estudiantes en riesgo y sus atenciones.
-          Cada archivo trae además la explicación de qué mide cada bloque. Cada descarga queda en la bitácora.
+          Cada PDF trae además la explicación de qué mide cada bloque. Cada descarga queda en la bitácora.
         </p>
         <div className="coord-list">
           <div className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>

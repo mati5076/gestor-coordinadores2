@@ -89,7 +89,7 @@ export default async function StudentDetailPage({ params }: { params: { rut: str
                       <td style={{ fontWeight: 600 }}>{m.nombre}</td>
                       <td className="muted">{modalidadLabel(m.modalidad)}</td>
                       {est === "na" ? (
-                        <td className="muted">No aplica</td>
+                        <td className="muted">{m.modalidad === "online" ? "No aplica" : <>{fmtPct(m.asistencia)} <span style={{ fontSize: 11.5 }}>/ sin mínimo definido</span></>}</td>
                       ) : (
                         <td style={{ fontWeight: 600, color: est === "critica" ? "var(--rojo)" : est === "baja" ? "var(--amarillo)" : undefined }}>
                           {fmtPct(m.asistencia)} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5 }}>/ mín. {asistenciaMinimaDe(m)}%</span>

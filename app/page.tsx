@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { calcularPanel } from "@/lib/panel";
-import { fmtMin } from "@/lib/duration";
+import { todayStr } from "@/lib/logic";
+import { serieMensual, proximosSeguimientos, atencionesRecientes, topConCarrera, carrerasConMasAtenciones } from "@/lib/dashboard-extra";
 import { requireScope, getScopeForUser } from "@/lib/scope";
 import { isAdminEmail } from "@/lib/auth";
 import { PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import { buildHref } from "@/lib/nav";
 import { Topbar } from "@/components/ui";
-import { TipoDuracionChart, EstadoCasosChart, AlertasChart, TopEstudiantesChart } from "@/components/DashboardCharts";
+import DashboardView from "@/components/DashboardView";
 import HrefSelect from "@/components/HrefSelect";
 import Link from "next/link";
 import TourLauncher from "@/components/TourLauncher";
@@ -25,9 +26,7 @@ export const dynamic = "force-dynamic";
 // tal como lo ve ese coordinador.
 export default async function DashboardPage({ searchParams }: { searchParams: { vista?: string; coordinador?: string } }) {
   // Opciones del menú lateral: "" (resumen completo) | indicadores | estadisticas
-  const vista = searchParams.vista === "indicadores" || searchParams.vista === "estadisticas" ? searchParams.vista : "";
-  const verIndicadores = vista !== "estadisticas";
-  const verEstadisticas = vista !== "indicadores";
+  const vista: "" | "indicadores" | "estadisticas" = searchParams.vista === "indicadores" || searchParams.vista === "estadisticas" ? searchParams.vista : "";
   const scope = await requireScope();
 
   // Filtro del administrador: ver el panel de un coordinador en específico.
@@ -42,26 +41,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const dueno = objetivo?.nombre ?? scope.nombre;
 
   // Mismo cálculo que usan los reportes descargables (lib/panel.ts).
-  const { k, riesgo, alerts, alertasPorTipo } = await calcularPanel(alcance, individual, dueno);
+  const { students, propias, k, riesgo, alerts, alertasPorTipo } = await calcularPanel(alcance, individual, dueno);
+  const hoy = todayStr();
 
   // Bloques que el administrador le ocultó a este coordinador.
   const ocultos = new Set<PanelClave>(alcance.permisos.panelOcultos);
-  const ver = (c: PanelClave) => !ocultos.has(c);
 
   const alertasHref = scope.isAdmin ? "/alertas?vista=riesgo" : "/alertas";
-
-  const indicadores1 = [
-    ver("riesgo") && <Kpi key="riesgo" label="👥 Estudiantes en riesgo" value={riesgo.rojo + riesgo.amarillo} sub={`${riesgo.rojo} en riesgo alto · ${riesgo.amarillo} en riesgo medio`} />,
-    ver("cerrados") && <Kpi key="cerrados" label="📂 Casos cerrados" value={`${k.pctCerrados}%`} sub={`${k.nCerrados} de ${k.totalAtenciones} atenciones`} />,
-    ver("primerContacto") && <Kpi key="pc" label="✅ Resolución 1er contacto" value={`${k.tasaPrimerContacto}%`} sub="de las atenciones registradas" />,
-  ].filter(Boolean);
-  const indicadores2 = [
-    ver("atencionesPorEstudiante") && <Kpi key="ape" label="📈 Atenciones por estudiante" value={k.promAtencionesPorEstudiante.toFixed(1)} sub={`promedio · ${k.totalAtenciones} ${individual ? (objetivo ? "atenciones de este coordinador" : "atenciones tuyas") : "atenciones totales"}`} />,
-    ver("tiempoPromedio") && <Kpi key="tp" label="⏱ Tiempo promedio de atención" value={fmtMin(k.tiempoPromedioGeneral)} sub="promedio general por atención" />,
-    ver("reincidencia") && <Kpi key="re" label="🔄 Reincidencia de consultas" value={`${k.tasaReincidencia}%`} sub="estudiantes con mismo tema recurrente" />,
-  ].filter(Boolean);
-  const hayIndicadores = indicadores1.length + indicadores2.length > 0;
-  const hayGraficos = (["graficoTiempo", "graficoEstado", "graficoAlertas", "graficoTop"] as PanelClave[]).some(ver);
 
   const globalHref = buildHref("/", { vista });
   const filtro = scope.isAdmin && (
@@ -98,72 +84,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           <div className="notice notice-warn" style={{ marginTop: 0 }}>El administrador ocultó {ocultos.size} bloque{ocultos.size === 1 ? "" : "s"} de tu panel.</div>
         )}
 
-        {verIndicadores && (<>
-        {indicadores1.length > 0 && (
-          <div className="grid kpi-grid kpi-grid-3" style={{ marginBottom: 18 }} data-tour="dash-riesgo">{indicadores1}</div>
-        )}
-        {indicadores2.length > 0 && (
-          <div className="grid kpi-grid kpi-grid-3" style={{ marginBottom: 22 }} data-tour="dash-gestion">{indicadores2}</div>
-        )}
-        {!hayIndicadores && <div className="card empty-state" style={{ marginBottom: 18 }}>No tienes indicadores habilitados en tu panel. Pídele al administrador que los active.</div>}
-        </>)}
-
-        {verEstadisticas && (<>
-        {(ver("graficoTiempo") || ver("graficoEstado")) && (
-        <div className="grid two-col" style={{ marginBottom: 18 }} data-tour="dash-graficos">
-          {ver("graficoTiempo") && (
-          <div className="card card-pad">
-            <h3 className="section-title">Tiempo promedio por tipo de requerimiento</h3>
-            <p className="section-sub">Minutos promedio por atención, según tipo</p>
-            <TipoDuracionChart data={k.tiempoPromedioPorTipo} promedioGeneral={k.tiempoPromedioGeneral} />
-          </div>
-          )}
-          {ver("graficoEstado") && (
-          <div className="card card-pad">
-            <h3 className="section-title">Estado de los casos</h3>
-            <p className="section-sub">Distribución abiertos / en seguimiento / cerrados</p>
-            <EstadoCasosChart abiertos={k.nAbiertos} seguimiento={k.nSeguimiento} cerrados={k.nCerrados} />
-          </div>
-          )}
-        </div>
-        )}
-
-        {(ver("graficoAlertas") || ver("graficoTop")) && (
-        <div className="grid two-col">
-          {ver("graficoAlertas") && (
-          <div className="card card-pad" data-tour="dash-alertas">
-            <h3 className="section-title">⚑ Alertas prioritarias</h3>
-            <p className="section-sub">Alertas vigentes por tipo y nivel de riesgo · {alerts.length} en total</p>
-            <AlertasChart data={alertasPorTipo} />
-            {alerts.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <Link href={alertasHref} className="btn">Ver las {alerts.length} alertas →</Link>
-              </div>
-            )}
-          </div>
-          )}
-          {ver("graficoTop") && (
-          <div className="card card-pad" data-tour="dash-top">
-            <h3 className="section-title">👤 Estudiantes con más atenciones</h3>
-            <p className="section-sub">Cantidad de atenciones registradas por estudiante</p>
-            <TopEstudiantesChart data={k.topEstudiantes.map((t) => ({ nombre: t.nombre, count: t.count }))} />
-          </div>
-          )}
-        </div>
-        )}
-        {!hayGraficos && <div className="card empty-state">No tienes gráficos habilitados en tu panel. Pídele al administrador que los active.</div>}
-        </>)}
+        <DashboardView
+          vista={vista}
+          individual={individual}
+          consultado={!!objetivo}
+          ocultos={[...ocultos]}
+          k={k}
+          riesgo={riesgo}
+          totalAlertas={alerts.length}
+          alertasPorTipo={alertasPorTipo}
+          alertasHref={alertasHref}
+          serie={serieMensual(propias, hoy)}
+          seguimientos={proximosSeguimientos(propias, students, hoy)}
+          recientes={atencionesRecientes(propias, students)}
+          top={topConCarrera(k.topEstudiantes, students)}
+          carreras={carrerasConMasAtenciones(propias, students)}
+        />
       </div>
     </>
-  );
-}
-
-function Kpi({ label, value, sub }: { label: string; value: string | number; sub: string }) {
-  return (
-    <div className="card kpi-card">
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
-      <span className="kpi-sub">{sub}</span>
-    </div>
   );
 }
