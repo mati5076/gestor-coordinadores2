@@ -37,7 +37,7 @@ export default function LoginPage({ searchParams }: { searchParams?: { deshabili
         <div className="brand" style={{ padding: 0, marginBottom: 18 }}>
           <div className="brand-mark">SE</div>
           <div className="brand-text">
-            <b>Gestor coordinadores</b>
+            <b>Gestor de Coordinadores</b>
             <span>Atención estudiantil</span>
           </div>
         </div>

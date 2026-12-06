@@ -55,7 +55,7 @@ export function proximosSeguimientos(atenciones: AtencionDTO[], students: Studen
 
 export type RecienteRow = {
   id: string; studentRut: string; nombre: string; carrera: string; fecha: string; tipo: string; tema: string;
-  responsable: string; duracionMin: number; estado: AtencionDTO["estado"];
+  responsable: string; duracionSeg: number; estado: AtencionDTO["estado"];
 };
 
 /** Las `max` atenciones más recientes (por fecha, y a igual fecha, las últimas modificadas), con el nombre y la carrera del estudiante. */
@@ -67,7 +67,7 @@ export function atencionesRecientes(atenciones: AtencionDTO[], students: Student
     .map((a) => ({
       id: a.id, studentRut: a.studentRut, nombre: porRut.get(a.studentRut)?.nombre ?? "—", carrera: porRut.get(a.studentRut)?.carrera ?? "",
       fecha: a.fecha, tipo: a.tipo, tema: a.tema, responsable: a.responsable,
-      duracionMin: a.duracionSeg != null ? a.duracionSeg / 60 : a.duracionMin, estado: a.estado,
+      duracionSeg: a.duracionSeg ?? (a.duracionMin || 0) * 60, estado: a.estado,
     }));
 }
 

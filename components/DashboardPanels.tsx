@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { EstadoBadge, fmtDate, initials } from "@/components/ui";
-import { fmtMin } from "@/lib/duration";
+import { fmtSegundos } from "@/lib/duration";
 import type { IconName } from "@/lib/nav";
 import type { CarreraAtenciones, RecienteRow, SeguimientoItem, TopEstudianteRow } from "@/lib/dashboard-extra";
 
@@ -148,7 +148,7 @@ export function RecentTable({ rows, href = "/atenciones" }: { rows: RecienteRow[
                   <td className="cell-tema">{r.tema}</td>
                   <td className="muted">{r.responsable}</td>
                   <td className="muted">{fmtDate(r.fecha)}</td>
-                  <td className="muted">{fmtMin(r.duracionMin)}</td>
+                  <td className="muted">{fmtSegundos(r.duracionSeg)}</td>
                   <td><EstadoBadge estado={r.estado} /></td>
                 </tr>
               ))}

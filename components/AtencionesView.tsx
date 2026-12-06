@@ -77,26 +77,26 @@ export default function AtencionesView({ rows }: { rows: AtencionListRow[] }) {
         ) : list.length === 0 ? (
           <div className="empty-state">Ninguna atención coincide con la búsqueda o el filtro.</div>
         ) : (
-          <table className="stack-table aten-table">
+          <table>
             <thead><tr><th>Fecha</th><th>Estudiante</th><th>RUT</th><th>Carrera</th><th>Tipo</th><th>Tema</th><th>Duración</th><th>Responsable</th><th>Estado</th><th>Tiempo hasta el cierre</th></tr></thead>
             <tbody>
               {list.map((a) => (
                 <tr key={a.id}>
-                  <td className="c-fecha muted">{fmtDate(a.fecha)}</td>
-                  <td className="c-name" style={{ fontWeight: 600 }}>
+                  <td className="muted">{fmtDate(a.fecha)}</td>
+                  <td style={{ fontWeight: 600 }}>
                     <Link href={`/estudiantes/${a.studentRut}`} style={{ color: "inherit" }}>{a.studentNombre}</Link>
                   </td>
-                  <td className="c-rut muted" style={{ whiteSpace: "nowrap" }}>{formatRut(a.studentRut)}</td>
-                  <td className="c-carrera">
+                  <td className="muted" style={{ whiteSpace: "nowrap" }}>{formatRut(a.studentRut)}</td>
+                  <td>
                     {a.carrera}
                     {a.area && <div className="muted" style={{ fontSize: 11.5 }}>{a.area}</div>}
                   </td>
-                  <td className="c-tipo" data-label="Tipo">{a.tipo}</td>
-                  <td className="c-tema" data-label="Tema">{a.tema}</td>
-                  <td className="c-dur muted" data-label="Duración">{a.duracionSeg != null ? fmtSegundos(a.duracionSeg) : `${a.duracionMin} min`}</td>
-                  <td className="c-resp muted" data-label="Responsable">{a.responsable}</td>
-                  <td className="c-estado"><EstadoBadge estado={a.estado} /></td>
-                  <td className="c-cierre muted" data-label="Hasta el cierre" style={{ whiteSpace: "nowrap" }}>{a.estado === "cerrado" ? fmtSegundos(a.tiempoCierreSeg) : "—"}</td>
+                  <td>{a.tipo}</td>
+                  <td>{a.tema}</td>
+                  <td className="muted">{a.duracionSeg != null ? fmtSegundos(a.duracionSeg) : `${a.duracionMin} min`}</td>
+                  <td className="muted">{a.responsable}</td>
+                  <td><EstadoBadge estado={a.estado} /></td>
+                  <td className="muted" style={{ whiteSpace: "nowrap" }}>{a.estado === "cerrado" ? fmtSegundos(a.tiempoCierreSeg) : "—"}</td>
                 </tr>
               ))}
             </tbody>
