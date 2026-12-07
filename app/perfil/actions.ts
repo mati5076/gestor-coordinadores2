@@ -1,9 +1,10 @@
 "use server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { createSessionToken, MIN_PASSWORD_LENGTH, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE } from "@/lib/auth";
+import { createSessionToken, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { validatePassword } from "@/lib/password-policy";
 import bcrypt from "bcryptjs";
 
 export type PerfilState = { ok?: boolean; error?: string; info?: string } | undefined;
@@ -52,7 +53,8 @@ export async function changePasswordAction(_prev: PerfilState, formData: FormDat
   const nueva2 = String(formData.get("password2") || "");
 
   if (!actual) return { error: "Escribe tu contraseña actual." };
-  if (nueva.length < MIN_PASSWORD_LENGTH) return { error: `La contraseña nueva debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.` };
+  const debil = validatePassword(nueva);
+  if (debil) return { error: debil };
   if (nueva !== nueva2) return { error: "Las contraseñas nuevas no coinciden. Escríbelas de nuevo." };
   if (nueva === actual) return { error: "La contraseña nueva debe ser distinta de la actual." };
 

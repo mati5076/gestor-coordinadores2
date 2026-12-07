@@ -66,6 +66,11 @@ Te va a redirigir a `/login`. Cuentas de ejemplo del seed:
 ## Autenticación y cuentas
 
 - Solo se puede iniciar sesión con correos **`@inacapmail.cl`** (`lib/auth.ts`).
+- **Política de contraseñas** (`lib/password-policy.ts`). Toda contraseña que define el usuario
+  —al cambiarla en **Mi perfil** o al restablecerla con el enlace— debe tener **mínimo 8 caracteres** y
+  mezclar **mayúsculas, minúsculas, números y símbolos especiales** (`@ # $ % ! _` …). Se valida en el
+  servidor (no se puede saltar desde el navegador) y los formularios muestran la lista de requisitos
+  marcándose mientras se escribe. Las contraseñas temporales generadas por el sistema también la cumplen.
 - **No hay registro público.** Las cuentas de coordinadores nuevos las crea
   `admin@inacapmail.cl` desde **Administración** (`/admin/usuarios`, visible solo para esa
   cuenta; se revalida en el middleware y en cada acción del servidor). Al crear una cuenta

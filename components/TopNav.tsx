@@ -23,7 +23,7 @@ export default function TopNav({ user }: { user: SessionUser | null }) {
         <Link href="/" className="topnav-brand" aria-label="Seguimiento — ir al panel general">
           <span className="brand-mark">SE</span>
           <span className="topnav-brand-text">
-            <b>Gestor de Coordinadores</b>
+            <b>Seguimiento</b>
             <span>Atención estudiantil</span>
           </span>
         </Link>

@@ -860,3 +860,10 @@ a.topnav-avatar:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
   .dash-main .kpi-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash-main .kpi-grid-3>.kpi-card:last-child:nth-child(odd){grid-column:1 / -1}
 }
+
+/* Requisitos de la contraseña nueva */
+.pw-rules{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:12px;color:var(--ink-soft,#666)}
+.pw-rules li{display:flex;gap:6px;align-items:center}
+.pw-rules li.ok{color:#15803d;font-weight:600}
+@media(max-width:520px){.pw-rules{grid-template-columns:1fr}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

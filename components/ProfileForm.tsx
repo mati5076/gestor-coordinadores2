@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import PasswordInput from "@/components/PasswordInput";
+import NewPasswordField from "@/components/NewPasswordField";
 import { initials } from "@/components/ui";
 import { updateNombreAction, changePasswordAction } from "@/app/perfil/actions";
 
@@ -70,11 +71,11 @@ export default function ProfileForm({ nombre, email, rol, temporal = false }: { 
             </div>
             <div className="field">
               <label htmlFor="pf-pass">Contraseña nueva</label>
-              <PasswordInput id="pf-pass" name="password" required minLength={6} autoComplete="new-password" />
+              <NewPasswordField id="pf-pass" name="password" />
             </div>
             <div className="field">
               <label htmlFor="pf-pass2">Confirmar contraseña nueva</label>
-              <PasswordInput id="pf-pass2" name="password2" required minLength={6} autoComplete="new-password" />
+              <PasswordInput id="pf-pass2" name="password2" required autoComplete="new-password" />
             </div>
             <Msg s={pState} />
             <Submit idle="Cambiar contraseña" busy="Guardando…" />

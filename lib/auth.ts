@@ -42,7 +42,7 @@ export function safeNextPath(raw: string | null | undefined): string {
   return n;
 }
 
-export const MIN_PASSWORD_LENGTH = 6;
+export { MIN_PASSWORD_LENGTH } from "./password-policy";
 export const MAX_FAILED_ATTEMPTS = 3;
 
 function getSecret(): string {
