@@ -10,7 +10,7 @@ import { DialogProvider } from "@/components/Dialog";
 import type { RiskyStudent } from "@/lib/risk-alerts";
 
 export type SessionUser = {
-  nombre: string; email: string; isAdmin?: boolean;
+  nombre: string; email: string; isAdmin?: boolean; isSuperAdmin?: boolean;
   /** Permisos que el administrador le dio al coordinador (el administrador siempre tiene todos). */
   permisos?: { eliminar: boolean; importar: boolean; exportar: boolean };
 };

@@ -3,7 +3,7 @@ import { calcularPanel } from "@/lib/panel";
 import { todayStr } from "@/lib/logic";
 import { serieMensual, proximosSeguimientos, atencionesRecientes, topConCarrera, carrerasConMasAtenciones } from "@/lib/dashboard-extra";
 import { requireScope, getScopeForUser } from "@/lib/scope";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 import { PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import { buildHref } from "@/lib/nav";
 import { Topbar } from "@/components/ui";
@@ -33,7 +33,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   let coordinadores: { id: string; nombre: string; email: string }[] = [];
   let objetivo: { id: string; nombre: string; email: string } | null = null;
   if (scope.isAdmin) {
-    coordinadores = (await prisma.user.findMany({ where: { habilitado: true }, select: { id: true, nombre: true, email: true }, orderBy: { nombre: "asc" } })).filter((u) => !isAdminEmail(u.email));
+    coordinadores = (await prisma.user.findMany({ where: { habilitado: true }, select: { id: true, nombre: true, email: true, esAdmin: true }, orderBy: { nombre: "asc" } })).filter((u) => !isAdminUser(u)).map(({ id, nombre, email }) => ({ id, nombre, email }));
     objetivo = coordinadores.find((u) => u.id === searchParams.coordinador) ?? null;
   }
   const alcance = objetivo ? await getScopeForUser(objetivo) : scope;

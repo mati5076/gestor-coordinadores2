@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getHighRiskStudents, RiskyStudent } from "@/lib/risk-alerts";
 import { isSmtpConfigured, sendMail } from "@/lib/mailer";
 import { getScopeForUser } from "@/lib/scope";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 import { formatRut } from "@/lib/rut";
 import { SIN_AREA } from "@/lib/segmentos";
 import { getAppUrlSafe } from "@/lib/password-reset";
@@ -104,7 +104,7 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
   if (!isSmtpConfigured()) return { ok: false, sent: 0, message: "SMTP no configurado en el servidor (.env)." };
 
   // Si ese correo pertenece a una cuenta deshabilitada, no se le envían avisos.
-  const cuenta = await prisma.user.findUnique({ where: { email: settings.coordinatorEmail.toLowerCase() }, select: { id: true, nombre: true, email: true, habilitado: true } });
+  const cuenta = await prisma.user.findUnique({ where: { email: settings.coordinatorEmail.toLowerCase() }, select: { id: true, nombre: true, email: true, habilitado: true, esAdmin: true } });
   if (cuenta && !cuenta.habilitado) return { ok: true, sent: 0, message: "El correo del coordinador pertenece a una cuenta deshabilitada." };
   // Si el envío a todos los coordinadores está activo, esa persona ya recibe sus alertas por ese medio (evita el correo doble).
   if (cuenta && settings.notifyAllCoordinators && !opts.force) return { ok: true, sent: 0, message: "Esa persona ya recibe las alertas como coordinador." };
@@ -130,7 +130,7 @@ export async function sendRiskAlertEmail(opts: { force?: boolean } = {}): Promis
 
   pending.sort((a, b) => (a.nivel === b.nivel ? a.nombre.localeCompare(b.nombre) : a.nivel === "rojo" ? -1 : 1));
   try {
-    await sendMail({ to: settings.coordinatorEmail, ...(await buildEmail(pending, { esAdmin: !cuenta || isAdminEmail(cuenta.email) })) });
+    await sendMail({ to: settings.coordinatorEmail, ...(await buildEmail(pending, { esAdmin: !cuenta || isAdminUser(cuenta) })) });
   } catch (e) {
     return { ok: false, sent: 0, message: `No se pudo enviar el correo: ${(e as Error).message}` };
   }
@@ -168,7 +168,8 @@ export async function sendRiskSummaryToUser(user: { id: string; email: string; n
 
   const release = () => prisma.user.update({ where: { id: user.id }, data: { lastRiskEmailAt: null } }).catch(() => {});
 
-  const risky = await getHighRiskStudents(await getScopeForUser(user));
+  const scope = await getScopeForUser(user);
+  const risky = await getHighRiskStudents(scope);
   if (risky.length === 0) {
     await release();
     return { ok: true, sent: 0, message: "No hay estudiantes en riesgo." };
@@ -176,7 +177,7 @@ export async function sendRiskSummaryToUser(user: { id: string; email: string; n
 
   risky.sort((a, b) => (a.nivel === b.nivel ? a.nombre.localeCompare(b.nombre) : a.nivel === "rojo" ? -1 : 1));
   try {
-    await sendMail({ to: user.email, ...(await buildEmail(risky, { saludo: user.nombre, esAdmin: isAdminEmail(user.email) })) });
+    await sendMail({ to: user.email, ...(await buildEmail(risky, { saludo: user.nombre, esAdmin: scope.isAdmin })) });
   } catch (e) {
     await release(); // si falló, que se reintente en la próxima entrada
     return { ok: false, sent: 0, message: `No se pudo enviar el correo: ${(e as Error).message}` };
@@ -196,10 +197,10 @@ type Recipient = { id: string; nombre: string; email: string; isAdmin: boolean; 
 async function getRecipients(): Promise<Recipient[]> {
   const users = await prisma.user.findMany({
     where: { habilitado: true },
-    select: { id: true, nombre: true, email: true, carreras: { select: { nombre: true } } },
+    select: { id: true, nombre: true, email: true, esAdmin: true, carreras: { select: { nombre: true } } },
     orderBy: { nombre: "asc" },
   });
-  return users.map((u) => ({ id: u.id, nombre: u.nombre, email: u.email, isAdmin: isAdminEmail(u.email), carreras: u.carreras.map((c) => c.nombre) }));
+  return users.map((u) => ({ id: u.id, nombre: u.nombre, email: u.email, isAdmin: isAdminUser(u), carreras: u.carreras.map((c) => c.nombre) }));
 }
 
 const enAlcance = (u: Recipient, s: RiskyStudent) => u.isAdmin || u.carreras.includes(s.carrera);

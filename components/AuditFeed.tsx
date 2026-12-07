@@ -6,7 +6,7 @@ import { bitacoraTipoLabel } from "@/lib/bitacora";
 import { dayKeyChile, startOfDayChile, startOfNextDayChile } from "@/lib/dates";
 import { formatRut } from "@/lib/rut";
 import { soloCoordinadores, AUDIT_VISTAS } from "@/lib/auditoria";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 
 const POR_PAGINA = 40;
 const BASE = "/alertas";
@@ -25,7 +25,7 @@ export default async function AuditFeed({ searchParams }: { searchParams: AuditS
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.hasta ?? "") ? searchParams.hasta! : "";
   const pagina = Math.max(1, Number.parseInt(searchParams.pagina ?? "1", 10) || 1);
 
-  const and: Prisma.BitacoraWhereInput[] = [soloCoordinadores];
+  const and: Prisma.BitacoraWhereInput[] = [await soloCoordinadores()];
   if (AUDIT_VISTAS[vista].length) and.push({ tipo: { in: AUDIT_VISTAS[vista] } });
   if (coordinador) and.push({ actorEmail: { equals: coordinador, mode: "insensitive" } });
   const ini = desde ? startOfDayChile(desde) : null;
@@ -52,7 +52,7 @@ export default async function AuditFeed({ searchParams }: { searchParams: AuditS
     [total, entradas, coordinadores] = await Promise.all([
       prisma.bitacora.count({ where }),
       prisma.bitacora.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
-      prisma.user.findMany({ where: { habilitado: true }, select: { nombre: true, email: true }, orderBy: { nombre: "asc" } }).then((us) => us.filter((u) => !isAdminEmail(u.email))),
+      prisma.user.findMany({ where: { habilitado: true }, select: { nombre: true, email: true, esAdmin: true }, orderBy: { nombre: "asc" } }).then((us) => us.filter((u) => !isAdminUser(u)).map(({ nombre, email }) => ({ nombre, email }))),
     ]);
   } catch (e) {
     console.error("No se pudo leer la bitácora de auditoría", e);

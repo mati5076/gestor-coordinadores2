@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 import type { Scope } from "@/lib/scope";
 import type { CoordinadorOpt } from "@/lib/logic";
 
@@ -11,12 +11,12 @@ import type { CoordinadorOpt } from "@/lib/logic";
 export async function coordinadoresDeAtencion(scope: Scope): Promise<CoordinadorOpt[]> {
   const users = await prisma.user.findMany({
     where: { habilitado: true },
-    select: { nombre: true, email: true, carreras: { select: { nombre: true } } },
+    select: { nombre: true, email: true, esAdmin: true, carreras: { select: { nombre: true } } },
     orderBy: { nombre: "asc" },
   });
   const out: CoordinadorOpt[] = [];
   for (const u of users) {
-    if (isAdminEmail(u.email)) {
+    if (isAdminUser(u)) {
       if (scope.isAdmin) out.push({ nombre: u.nombre, carreras: [], todas: true });
       continue;
     }

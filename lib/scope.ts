@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser, isSuperAdminEmail } from "@/lib/auth";
 import { PERMISOS_ADMIN, MENSAJE_SIN_PERMISO, permisosDeUsuario, type Permisos, type PermisoClave } from "@/lib/permisos";
 
 // ============================================================================
@@ -15,6 +15,8 @@ export type Scope = {
   nombre: string;
   email: string;
   isAdmin: boolean;
+  /** Super administrador: además decide quién es administrador. */
+  isSuperAdmin: boolean;
   /** Nombres de carreras permitidas; `null` = todas (administrador). */
   carreras: string[] | null;
   /** Permisos del usuario (el administrador tiene todos). */
@@ -28,21 +30,21 @@ export type Scope = {
 };
 
 export async function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
-  const isAdmin = isAdminEmail(user.email);
+  const u = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { esAdmin: true, carreras: { select: { nombre: true } }, permEliminar: true, permImportar: true, permExportar: true, panelOcultos: true },
+  });
+  const isAdmin = isAdminUser({ email: user.email, esAdmin: u?.esAdmin });
   let carreras: string[] | null = null;
   let permisos: Permisos = PERMISOS_ADMIN;
   if (!isAdmin) {
-    const u = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { carreras: { select: { nombre: true } }, permEliminar: true, permImportar: true, permExportar: true, panelOcultos: true },
-    });
     carreras = (u?.carreras ?? []).map((c) => c.nombre);
     // Si la cuenta ya no existe no se le da ningún permiso.
     permisos = u ? permisosDeUsuario(u) : { eliminar: false, importar: false, exportar: false, panelOcultos: [] };
   }
   const delAlcance: Prisma.StudentWhereInput = carreras === null ? {} : { carrera: { in: carreras } };
   return {
-    userId: user.id, nombre: user.nombre, email: user.email, isAdmin, carreras, permisos,
+    userId: user.id, nombre: user.nombre, email: user.email, isAdmin, isSuperAdmin: isSuperAdminEmail(user.email), carreras, permisos,
     // Solo lo que NO está eliminado: un estudiante eliminado y su historial desaparecen de todas las pantallas, alertas y correos.
     studentWhere: { ...delAlcance, deletedAt: null },
     atencionWhere: { deletedAt: null, student: { ...delAlcance, deletedAt: null } },

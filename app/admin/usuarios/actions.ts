@@ -1,7 +1,7 @@
 "use server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
-import { isAllowedEmail, isAdminEmail } from "@/lib/auth";
+import { isAllowedEmail, isAdminEmail, isAdminUser, canManageAccount } from "@/lib/auth";
 import { sendTempPasswordEmail } from "@/lib/password-reset";
 import { generateTempPassword, encryptTempPassword, decryptTempPassword } from "@/lib/temp-password";
 import { registrarBitacora } from "@/lib/bitacora";
@@ -76,7 +76,7 @@ export async function resendInviteAction(userId: string): Promise<CrearState> {
   const admin = await getAdminSession();
   if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user || isAdminEmail(user.email)) return { ok: false, message: "Usuario no encontrado." };
+  if (!user || !canManageAccount(admin.email, user)) return { ok: false, message: "Usuario no encontrado." };
   if (!user.habilitado) return { ok: false, message: "La cuenta está deshabilitada. Habilítala primero para enviarle una contraseña temporal." };
 
   const r = await issueTempPassword(user, false);
@@ -97,8 +97,8 @@ export async function resendInviteAction(userId: string): Promise<CrearState> {
 export async function revealTempPasswordAction(userId: string): Promise<{ ok: boolean; message?: string; temp?: string }> {
   const admin = await getAdminSession();
   if (!admin) return { ok: false, message: "No autorizado." };
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { nombre: true, email: true, tempPassword: true } });
-  if (!user) return { ok: false, message: "Usuario no encontrado." };
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { nombre: true, email: true, esAdmin: true, tempPassword: true } });
+  if (!user || !canManageAccount(admin.email, user)) return { ok: false, message: "Usuario no encontrado." };
   if (!user.tempPassword) return { ok: false, message: "Esta cuenta ya definió su propia contraseña." };
   const temp = decryptTempPassword(user.tempPassword);
   if (!temp) return { ok: false, message: "No se pudo leer la contraseña temporal. Genera una nueva." };
@@ -114,7 +114,7 @@ export async function setUserEnabledAction(userId: string, habilitado: boolean):
   if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "Usuario no encontrado." };
-  if (isAdminEmail(user.email) || user.id === admin.sub) return { ok: false, message: "La cuenta administradora no se puede deshabilitar." };
+  if (user.id === admin.sub || !canManageAccount(admin.email, user)) return { ok: false, message: "Las cuentas administradoras no se pueden deshabilitar desde aquí." };
 
   await prisma.user.update({
     where: { id: userId },
@@ -210,7 +210,7 @@ export async function setCoordinatorCarrerasAction(userId: string, carreraIds: s
   if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "Usuario no encontrado." };
-  if (isAdminEmail(user.email)) return { ok: false, message: "La cuenta administradora ya ve todas las carreras." };
+  if (isAdminUser(user)) return { ok: false, message: "Las cuentas administradoras ya ven todas las carreras." };
 
   // Solo se aceptan ids que existan en el catálogo.
   const validas = await prisma.carrera.findMany({ where: { id: { in: carreraIds } }, select: { id: true, nombre: true }, orderBy: { nombre: "asc" } });
@@ -248,7 +248,7 @@ export async function setCoordinatorPermisosAction(userId: string, p: PermisosIn
   if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "Usuario no encontrado." };
-  if (isAdminEmail(user.email)) return { ok: false, message: "La cuenta administradora siempre tiene todos los permisos." };
+  if (isAdminUser(user)) return { ok: false, message: "Las cuentas administradoras siempre tienen todos los permisos." };
 
   const visibles = new Set(p.panelVisibles);
   const ocultos = serializeOcultos(PANEL_BLOQUES.filter((b) => !visibles.has(b.clave)).map((b) => b.clave));

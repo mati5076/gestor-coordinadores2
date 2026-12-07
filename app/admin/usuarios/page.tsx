@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 import { Topbar } from "@/components/ui";
 import AdminUsers from "@/components/AdminUsers";
 import { parseOcultos } from "@/lib/permisos";
@@ -27,7 +27,7 @@ export default async function AdminUsuariosPage({ searchParams }: { searchParams
             nombre: u.nombre,
             email: u.email,
             createdAt: u.createdAt.toISOString().slice(0, 10),
-            isAdmin: isAdminEmail(u.email),
+            isAdmin: isAdminUser(u),
             habilitado: u.habilitado,
             tempPendiente: Boolean(u.tempPassword),
             tempPasswordAt: u.tempPasswordAt ? u.tempPasswordAt.toISOString().slice(0, 10) : null,

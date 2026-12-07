@@ -20,7 +20,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const scope = session ? await getScopeForUser({ id: session.sub, email: session.email, nombre: session.nombre }) : null;
   const user = session && scope
     ? {
-        nombre: session.nombre, email: session.email, isAdmin: scope.isAdmin,
+        nombre: session.nombre, email: session.email, isAdmin: scope.isAdmin, isSuperAdmin: scope.isSuperAdmin,
         permisos: { eliminar: scope.permisos.eliminar, importar: scope.permisos.importar, exportar: scope.permisos.exportar },
       }
     : null;

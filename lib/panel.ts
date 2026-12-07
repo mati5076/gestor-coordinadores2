@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { computeKPIs, computeAlerts, computeRisk, RISK_LABEL, type StudentDTO, type AtencionDTO, type KPIs, type Alert } from "@/lib/logic";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { getScopeForUser, type Scope } from "@/lib/scope";
-import { isAdminEmail } from "@/lib/auth";
+import { isAdminUser } from "@/lib/auth";
 import { PANEL_BLOQUES, PERMISOS, type PanelClave } from "@/lib/permisos";
 import { fmtMin, segToHHMMSS } from "@/lib/duration";
 import { formatRut } from "@/lib/rut";
@@ -171,8 +171,8 @@ const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : 
 export type Coordinador = { id: string; nombre: string; email: string; habilitado: boolean };
 
 export async function listarCoordinadores(): Promise<Coordinador[]> {
-  const users = await prisma.user.findMany({ select: { id: true, nombre: true, email: true, habilitado: true }, orderBy: { nombre: "asc" } });
-  return users.filter((u) => !isAdminEmail(u.email));
+  const users = await prisma.user.findMany({ select: { id: true, nombre: true, email: true, habilitado: true, esAdmin: true }, orderBy: { nombre: "asc" } });
+  return users.filter((u) => !isAdminUser(u)).map(({ esAdmin: _esAdmin, ...c }) => c);
 }
 
 /** Panel general (global o de un coordinador) en forma de datos listos para volcar a Excel, PDF o Word. */

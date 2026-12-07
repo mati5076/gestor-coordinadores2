@@ -62,6 +62,18 @@ Te va a redirigir a `/login`. Cuentas de ejemplo del seed:
    `inasistencias` → `asistencia` en % conservando los datos).
 2. `npx prisma db push` (agrega las columnas nuevas de `User`).
 3. `ADMIN_PASSWORD="una-clave-segura" npm run db:admin` (crea `admin@inacapmail.cl` sin tocar nada más).
+4. **Super administrador:** ejecuta `prisma/migrate-super-admin.sql` (o el `db push` del paso 2) y luego
+   `SUPER_ADMIN_PASSWORD="otra-clave-segura" npm run db:super` (crea `matias.montecinos16@inacapmail.cl` sin tocar nada más).
+
+## Roles: super administrador, administrador y coordinador
+
+- **Super administrador** (`SUPER_ADMIN_EMAILS` en `lib/auth.ts`): tiene todo lo del administrador y además decide **quién es administrador**
+  en *Administración → Administradores* (`/admin/super`): puede dar o quitar el rol a cualquier cuenta habilitada. Su cuenta vive en el código,
+  así que nadie puede quitársela ni dársela desde la página.
+- **Administrador**: las cuentas de `ADMIN_EMAILS` (fijas) más las que el super administrador marque (columna `User.esAdmin`).
+  Ve todas las carreras y gestiona coordinadores, pero **no** puede dar ni quitar el rol de administrador, ni reiniciar o deshabilitar a otros administradores.
+- **Coordinador**: el resto; solo ve las carreras que se le asignan.
+- El rol se lee de la base en cada petición (`lib/session.ts`): si el super administrador lo quita, deja de valer al instante. Cada cambio queda en la bitácora.
 
 ## Autenticación y cuentas
 

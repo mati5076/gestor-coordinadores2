@@ -1,16 +1,20 @@
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { SESSION_COOKIE, SessionPayload, verifySessionToken, isAdminEmail } from "@/lib/auth";
+import { SESSION_COOKIE, SessionPayload, verifySessionToken, isAdminUser, isSuperAdminEmail } from "@/lib/auth";
+
+/** Sesión validada contra la base: además de los datos de la cookie, trae el rol vigente (se actualiza al instante si el super admin lo cambia). */
+export type ActiveSession = SessionPayload & { isAdmin: boolean; isSuperAdmin: boolean };
 
 /** Lee y valida la sesión actual desde la cookie. Úsalo en Server Components y Server Actions. */
-export async function getSession(): Promise<SessionPayload | null> {
+export async function getSession(): Promise<ActiveSession | null> {
   const payload = await verifySessionToken(cookies().get(SESSION_COOKIE)?.value);
   if (!payload) return null;
   // El middleware (runtime Edge) no puede consultar la base de datos, así que aquí se revalida
   // que la cuenta siga existiendo y habilitada: si el administrador la deshabilita, la sesión deja de valer.
-  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { habilitado: true } });
+  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { habilitado: true, esAdmin: true } });
   if (!user || !user.habilitado) return null;
-  return payload;
+  // El rol se lee de la base en cada petición (no de la cookie): si el super admin quita el rol, deja de valer de inmediato.
+  return { ...payload, isAdmin: isAdminUser({ email: payload.email, esAdmin: user.esAdmin }), isSuperAdmin: isSuperAdminEmail(payload.email) };
 }
 
 /** true si la cookie de sesión es válida (firma y vigencia) pero la cuenta ya no está habilitada / no existe. */
@@ -19,8 +23,14 @@ export async function hasRevokedSession(): Promise<boolean> {
   return !!payload && !(await getSession());
 }
 
-/** Sesión válida de la cuenta administradora (admin@inacapmail.cl), o `null`. Úsalo en las acciones de /admin. */
-export async function getAdminSession(): Promise<SessionPayload | null> {
+/** Sesión válida de una cuenta administradora (fija, super administrador o con el rol otorgado), o `null`. Úsalo en las acciones de /admin. */
+export async function getAdminSession(): Promise<ActiveSession | null> {
   const session = await getSession();
-  return session && isAdminEmail(session.email) ? session : null;
+  return session?.isAdmin ? session : null;
+}
+
+/** Sesión válida del super administrador, o `null`. Solo él puede otorgar o quitar el rol de administrador. */
+export async function getSuperAdminSession(): Promise<ActiveSession | null> {
+  const session = await getSession();
+  return session?.isSuperAdmin ? session : null;
 }

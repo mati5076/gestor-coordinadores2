@@ -24,6 +24,8 @@ export type SubItem = {
   group?: string;
   /** Solo la cuenta administradora ve esta opción. */
   adminOnly?: boolean;
+  /** Solo el super administrador ve esta opción. */
+  superOnly?: boolean;
   /** Solo los coordinadores (no el administrador) ven esta opción. */
   coordOnly?: boolean;
   /** Solo la ven quienes tienen este permiso (el administrador siempre lo tiene). */
@@ -31,12 +33,13 @@ export type SubItem = {
 };
 
 /** Datos mínimos del usuario para filtrar el menú. */
-export type NavUser = { isAdmin?: boolean; permisos?: Partial<Record<PermisoClave, boolean>> } | null | undefined;
+export type NavUser = { isAdmin?: boolean; isSuperAdmin?: boolean; permisos?: Partial<Record<PermisoClave, boolean>> } | null | undefined;
 
 /** Opciones laterales del módulo que corresponden a este usuario (según su rol y sus permisos). */
 export const subsFor = (m: NavModule, user: NavUser): SubItem[] =>
   m.sub.filter((s) => {
     if (s.adminOnly && !user?.isAdmin) return false;
+    if (s.superOnly && !user?.isSuperAdmin) return false;
     if (s.coordOnly && user?.isAdmin) return false;
     if (s.perm && !user?.isAdmin && !user?.permisos?.[s.perm]) return false;
     return true;
@@ -116,7 +119,7 @@ export const NAV_MODULES: NavModule[] = [
   {
     key: "administracion", label: "Administración", href: "/admin/usuarios", icon: "shield", adminOnly: true, sideTitle: "Administración",
     // La Bitácora vive dentro de Administración (ya no es un módulo aparte en la barra superior).
-    match: (p) => p === "/admin/usuarios" || p === "/admin/bitacora",
+    match: (p) => p === "/admin/usuarios" || p === "/admin/bitacora" || p === "/admin/super",
     sub: [
       { vista: "", label: "Carreras", icon: "book" },
       { vista: "coordinadores", label: "Carreras por coordinador", icon: "userCheck" },
@@ -127,6 +130,7 @@ export const NAV_MODULES: NavModule[] = [
       { vista: "", label: "Actividad reciente", icon: "history", path: "/admin/bitacora", group: "Bitácora" },
       { vista: "usuarios", label: "Registros por usuario", icon: "users", path: "/admin/bitacora" },
       { vista: "acciones", label: "Historial de acciones", icon: "list", path: "/admin/bitacora" },
+      { vista: "", label: "Administradores", icon: "userCheck", path: "/admin/super", group: "Super administrador", superOnly: true },
     ],
   },
   {
