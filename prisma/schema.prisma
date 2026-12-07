@@ -54,6 +54,11 @@ model User {
   permExportar Boolean @default(true)  // exportar estudiantes a Excel o CSV
   // Bloques del panel general que NO se le muestran (claves separadas por coma, ver lib/permisos.ts). Vacío = ve todo.
   panelOcultos String  @default("")
+
+  // Rol de administrador otorgado desde la base de datos por el SUPER ADMINISTRADOR (Administración → Administradores).
+  // Se suma a las cuentas fijas de lib/auth.ts (ADMIN_EMAILS y SUPER_ADMIN_EMAILS): es admin quien esté en esa lista O tenga esto en true.
+  // Solo el super administrador puede cambiarlo; un administrador común no puede darle ni quitarle el rol a nadie.
+  esAdmin Boolean @default(false)
 }
 
 // Catálogo de carreras (lo administra el administrador en /admin/usuarios).
