@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { isAdminUser } from "@/lib/auth";
+import { rolDe } from "@/lib/roles";
 import type { Scope } from "@/lib/scope";
 import type { CoordinadorOpt } from "@/lib/logic";
 
@@ -17,10 +18,10 @@ export async function coordinadoresDeAtencion(scope: Scope): Promise<Coordinador
   const out: CoordinadorOpt[] = [];
   for (const u of users) {
     if (isAdminUser(u)) {
-      if (scope.isAdmin) out.push({ nombre: u.nombre, carreras: [], todas: true });
+      if (scope.isAdmin) out.push({ nombre: u.nombre, carreras: [], todas: true, rol: rolDe(u) });
       continue;
     }
-    out.push({ nombre: u.nombre, carreras: u.carreras.map((c) => c.nombre), todas: false });
+    out.push({ nombre: u.nombre, carreras: u.carreras.map((c) => c.nombre), todas: false, rol: "coordinador" });
   }
   return out;
 }

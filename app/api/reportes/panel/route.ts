@@ -16,9 +16,9 @@ const slug = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").r
 
 /**
  * GET /api/reportes/panel?coordinador=<id> | global | todos   (solo administrador; siempre devuelve un PDF con formato INACAP)
- *  · <id>   → ficha de ese coordinador con su panel general (tal como él lo ve).
+ *  · <id>   → ficha de esa cuenta (coordinador o administrador) con su panel general (tal como lo ve).
  *  · global → panel general de todos.
- *  · todos  → panel global + la ficha con el panel de CADA coordinador, en un solo archivo.
+ *  · todos  → panel global + la ficha con el panel de CADA cuenta habilitada (coordinadores y administradores), en un solo archivo.
  */
 export async function GET(req: NextRequest) {
   if (!(await getAdminSession())) return NextResponse.json({ error: "Solo el administrador puede descargar reportes." }, { status: 403 });
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     nombreBase = "panel-general-y-fichas-coordinadores";
   } else {
     const c = coordinadores.find((x) => x.id === quien);
-    if (!c) return NextResponse.json({ error: "Coordinador no encontrado." }, { status: 404 });
+    if (!c) return NextResponse.json({ error: "Cuenta no encontrada." }, { status: 404 });
     secciones = [await buildPanelReporte(scope, c)];
     nombreBase = `ficha-${slug(c.nombre)}`;
   }

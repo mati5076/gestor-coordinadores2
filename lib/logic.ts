@@ -355,6 +355,15 @@ export type CoordinadorOpt = {
   carreras: string[];
   /** true = puede atender todas las carreras (cuenta administradora). */
   todas: boolean;
+  /** Rol de la cuenta, para mostrar «Nombre (rol)» en la lista de responsables. */
+  rol?: "super" | "admin" | "coordinador";
+};
+
+/** Texto de la lista de responsables: «Kevin Ibarra (coordinador)». El valor guardado sigue siendo solo el nombre. */
+export const etiquetaResponsable = (coordinadores: CoordinadorOpt[], nombre: string): string => {
+  const rol = coordinadores.find((c) => c.nombre === nombre)?.rol;
+  const txt = rol === "super" ? "super administrador" : rol === "admin" ? "administrador" : rol === "coordinador" ? "coordinador" : "";
+  return txt ? `${nombre} (${txt})` : nombre;
 };
 
 /** Nombres de los coordinadores que pueden atender a un estudiante de la carrera dada. */

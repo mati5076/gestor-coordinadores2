@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_EMAILS, SUPER_ADMIN_EMAILS } from "@/lib/auth";
+import { SUPER_ADMIN_EMAILS } from "@/lib/auth";
 import type { AuditAlert } from "@/components/AuditAlertToasts";
 
 // ============================================================================
@@ -11,12 +11,12 @@ import type { AuditAlert } from "@/components/AuditAlertToasts";
 // ============================================================================
 
 /**
- * Filtro: solo lo hecho por coordinadores (excluye a las cuentas administradoras: las fijas, el super administrador
+ * Filtro: solo lo hecho por coordinadores (excluye a las cuentas administradoras: el super administrador
  * y las que recibieron el rol de administrador desde la página).
  */
 export async function soloCoordinadores(): Promise<Prisma.BitacoraWhereInput> {
   const admins = await prisma.user.findMany({ where: { esAdmin: true }, select: { email: true } });
-  return { NOT: { actorEmail: { in: [...ADMIN_EMAILS, ...SUPER_ADMIN_EMAILS, ...admins.map((a) => a.email)], mode: "insensitive" } } };
+  return { NOT: { actorEmail: { in: [...SUPER_ADMIN_EMAILS, ...admins.map((a) => a.email)], mode: "insensitive" } } };
 }
 
 /** Vista lateral de Alertas (administrador) → tipos de la bitácora que muestra. "" = todos. */

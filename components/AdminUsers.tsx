@@ -6,9 +6,11 @@ import { useDialog } from "@/components/Dialog";
 import { createCoordinatorAction, resendInviteAction, revealTempPasswordAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, setCoordinatorPermisosAction, type CrearState } from "@/app/admin/usuarios/actions";
 import { PERMISOS, PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import DescargaReporte from "@/components/DescargaReporte";
+import { setAdminRoleAction } from "@/app/admin/super/actions";
+import { ROL_NOMBRE, type Rol } from "@/lib/roles";
 
 export type UserRow = {
-  id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; tempPendiente: boolean; tempPasswordAt: string | null; carreraIds: string[];
+  id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; rol: Rol; adminOtorgado: boolean; habilitado: boolean; tempPendiente: boolean; tempPasswordAt: string | null; carreraIds: string[];
   permEliminar: boolean; permImportar: boolean; permExportar: boolean; panelOcultos: PanelClave[];
 };
 export type CarreraRow = { id: string; nombre: string; area: string | null; estudiantes: number };
@@ -155,7 +157,7 @@ function CoordinadorCarreras({ user, carreras }: { user: UserRow; carreras: Carr
     <details className="coord-row">
       <summary>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <b>{user.nombre}</b> <span className="muted">· {user.email}</span>
+          <NombreRol nombre={user.nombre} rol="coordinador" /> <span className="muted">· {user.email}</span>
           <span className="coord-summary">{nombres.length ? nombres.join(" · ") : "Sin carreras asignadas"}</span>
         </span>
         <span className="badge" style={nombres.length ? { background: "var(--verde-tint)", color: "var(--ok-text)" } : { background: "var(--amarillo-tint)", color: "var(--warn-text)" }}>
@@ -220,7 +222,7 @@ function CoordinadorPermisos({ user }: { user: UserRow }) {
     <details className="coord-row">
       <summary>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <b>{user.nombre}</b> <span className="muted">· {user.email}</span>
+          <NombreRol nombre={user.nombre} rol="coordinador" /> <span className="muted">· {user.email}</span>
           <span className="coord-summary">
             {[guardado.eliminar && "elimina / restaura", guardado.importar && "importa", guardado.exportar && "exporta"].filter(Boolean).join(" · ") || "Sin permisos especiales"}
             {nOcultos > 0 ? ` · ${nOcultos} bloque${nOcultos === 1 ? "" : "s"} del panel oculto${nOcultos === 1 ? "" : "s"}` : ""}
@@ -268,7 +270,12 @@ function CoordinadorPermisos({ user }: { user: UserRow }) {
   );
 }
 
-export default function AdminUsers({ users, carreras, seccion }: { users: UserRow[]; carreras: CarreraRow[]; seccion?: string }) {
+/** Nombre con su rol al lado: «Kevin Ibarra (coordinador)», «Admin (administrador)». */
+function NombreRol({ nombre, rol }: { nombre: string; rol: Rol }) {
+  return <><b>{nombre}</b> <span className="muted">({ROL_NOMBRE[rol]})</span></>;
+}
+
+export default function AdminUsers({ users, carreras, seccion, esSuperAdmin = false, miId }: { users: UserRow[]; carreras: CarreraRow[]; seccion?: string; /** Solo el super administrador ve los botones para dar o quitar el rol de administrador. */ esSuperAdmin?: boolean; miId?: string }) {
   const sec: AdminSeccion = seccion === "coordinadores" || seccion === "permisos" || seccion === "nuevo" || seccion === "cuentas" || seccion === "fichas" ? seccion : "carreras";
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useFormState(async (prev: CrearState, fd: FormData) => {
@@ -311,9 +318,9 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         )}
       </Panel>}
 
-      {sec === "fichas" && <Panel title="Fichas y reportes" sub="Descarga en PDF (formato INACAP) la ficha de cada coordinador con su panel general, o el panel general de todos">
+      {sec === "fichas" && <Panel title="Fichas y reportes" sub="Descarga en PDF (formato INACAP) la ficha de cada coordinador o administrador con su panel general, o el panel general de todos">
         <p className="section-sub" style={{ marginTop: 0 }}>
-          La <b>ficha</b> incluye los datos del coordinador (carreras, permisos y bloques ocultos) y su panel general tal como él lo ve: indicadores, gráficos, estudiantes en riesgo y sus atenciones.
+          La <b>ficha</b> incluye los datos de la cuenta (rol, carreras, permisos y bloques ocultos) y su panel general tal como lo ve esa persona: indicadores, gráficos, estudiantes en riesgo y sus atenciones.
           Cada PDF trae además la explicación de qué mide cada bloque. Cada descarga queda en la bitácora.
         </p>
         <div className="coord-list">
@@ -322,12 +329,12 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
             <DescargaReporte coordinador="global" />
           </div>
           <div className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
-            <div><b>Todo en un solo archivo</b><div className="muted" style={{ fontSize: 12.5 }}>Panel global + la ficha con el panel de cada coordinador habilitado</div></div>
+            <div><b>Todo en un solo archivo</b><div className="muted" style={{ fontSize: 12.5 }}>Panel global + la ficha con el panel de cada coordinador y administrador habilitado</div></div>
             <DescargaReporte coordinador="todos" />
           </div>
-          {coordinadores.map((u) => (
+          {users.map((u) => (
             <div key={u.id} className="coord-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
-              <div><b>{u.nombre}</b>{!u.habilitado && <span className="muted"> · deshabilitada</span>}<div className="muted" style={{ fontSize: 12.5 }}>{u.email} · {u.carreraIds.length} carrera{u.carreraIds.length === 1 ? "" : "s"}</div></div>
+              <div><NombreRol nombre={u.nombre} rol={u.rol} />{!u.habilitado && <span className="muted"> · deshabilitada</span>}<div className="muted" style={{ fontSize: 12.5 }}>{u.email} · {u.isAdmin ? "todas las carreras" : `${u.carreraIds.length} carrera${u.carreraIds.length === 1 ? "" : "s"}`}</div></div>
               <DescargaReporte coordinador={u.id} />
             </div>
           ))}
@@ -359,7 +366,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         </form>
       </Panel>}
 
-      {sec === "cuentas" && <Panel title={`Cuentas (${users.length})`} sub="Habilita, deshabilita, genera una contraseña temporal nueva o consulta la vigente">
+      {sec === "cuentas" && <Panel title={`Cuentas (${users.length})`} sub={esSuperAdmin ? "Habilita, deshabilita, genera una contraseña temporal, descarga el panel de cada cuenta y decide quién es administrador" : "Habilita, deshabilita, genera una contraseña temporal nueva o consulta la vigente"}>
         <div style={{ overflowX: "auto" }}>
           <table>
             <thead>
@@ -368,7 +375,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} style={u.habilitado ? undefined : { opacity: 0.75 }}>
-                  <td><b>{u.nombre}</b>{u.isAdmin && <span className="muted"> · administrador</span>}</td>
+                  <td><NombreRol nombre={u.nombre} rol={u.rol} /></td>
                   <td className="muted">{u.email}</td>
                   <td>
                     <span className="badge" style={u.habilitado ? { background: "var(--verde-tint)", color: "var(--ok-text)" } : { background: "var(--err-bg)", color: "var(--err-text)" }}>
@@ -377,7 +384,8 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                   </td>
                   <td><TempPasswordCell key={`${u.id}-${u.tempPasswordAt ?? ""}`} user={u} />{u.tempPendiente && u.tempPasswordAt && <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Generada el {fmtDate(u.tempPasswordAt)}</div>}</td>
                   <td className="muted">{fmtDate(u.createdAt)}</td>
-                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td style={{ textAlign: "right" }}>
+                    <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>
                     {!u.isAdmin && (
                       <>
                         {u.habilitado && (
@@ -409,6 +417,32 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                         </button>
                       </>
                     )}
+                    {esSuperAdmin && u.rol === "coordinador" && (
+                      <button type="button" className="btn btn-sm btn-primary" disabled={pending || !u.habilitado} title={u.habilitado ? undefined : "Habilita la cuenta primero"}
+                        onClick={async () => {
+                          const ok = await dialog.confirm({
+                            tone: "warn", title: `¿Hacer administrador a ${u.nombre}?`,
+                            message: <>{u.email} podrá ver todas las carreras y estudiantes, crear coordinadores, asignar permisos y ver la bitácora. No podrá cambiar quién es administrador.</>, confirmText: "Hacer administrador",
+                          });
+                          if (ok) start(async () => setRowState({ id: u.id, state: await setAdminRoleAction(u.id, true) }));
+                        }}>
+                        Hacer administrador
+                      </button>
+                    )}
+                    {esSuperAdmin && u.adminOtorgado && u.id !== miId && (
+                      <button type="button" className="btn btn-sm btn-danger" disabled={pending}
+                        onClick={async () => {
+                          const ok = await dialog.confirm({
+                            tone: "danger", title: `¿Quitar el rol de administrador a ${u.nombre}?`,
+                            message: <>{u.email} volverá a ser coordinador: solo verá las carreras que tenga asignadas y perderá el acceso a Administración.</>, confirmText: "Quitar administrador",
+                          });
+                          if (ok) start(async () => setRowState({ id: u.id, state: await setAdminRoleAction(u.id, false) }));
+                        }}>
+                        Quitar administrador
+                      </button>
+                    )}
+                    <DescargaReporte coordinador={u.id} compact />
+                    </div>
                   </td>
                 </tr>
               ))}

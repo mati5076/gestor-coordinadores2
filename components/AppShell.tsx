@@ -11,6 +11,8 @@ import type { RiskyStudent } from "@/lib/risk-alerts";
 
 export type SessionUser = {
   nombre: string; email: string; isAdmin?: boolean; isSuperAdmin?: boolean;
+  /** Rol que se muestra junto al nombre: «coordinador», «administrador» o «super administrador». */
+  rol?: string;
   /** Permisos que el administrador le dio al coordinador (el administrador siempre tiene todos). */
   permisos?: { eliminar: boolean; importar: boolean; exportar: boolean };
 };

@@ -21,6 +21,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = session && scope
     ? {
         nombre: session.nombre, email: session.email, isAdmin: scope.isAdmin, isSuperAdmin: scope.isSuperAdmin,
+        rol: scope.isSuperAdmin ? "super administrador" : scope.isAdmin ? "administrador" : "coordinador",
         permisos: { eliminar: scope.permisos.eliminar, importar: scope.permisos.importar, exportar: scope.permisos.exportar },
       }
     : null;

@@ -10,11 +10,10 @@
 // ============================================================================
 
 export const ALLOWED_EMAIL_DOMAINS = ["@inacapmail.cl" , "@inacap.cl"];
-// Cuentas administradoras fijas (pueden crear coordinadores, asignar carreras y permisos: página /admin/usuarios).
-// Además, el super administrador puede darle el rol de administrador a otras cuentas desde la página (columna User.esAdmin).
-export const ADMIN_EMAILS = ["admin@inacapmail.cl" , "jalvarezg@inacap.cl"];
 // SUPER ADMINISTRADOR: tiene todo lo del administrador y además decide quién es administrador (Administración → Administradores).
 // Esta lista vive en el código (no en la base) para que nadie pueda quitarle ni darse a sí mismo este rol desde la página.
+// Es la ÚNICA cuenta con rol fijo en el código: los administradores ya no se definen aquí, los asigna el super administrador
+// desde la página (columna User.esAdmin).
 export const SUPER_ADMIN_EMAILS = ["matias.montecinos16@inacapmail.cl"];
 export const SESSION_COOKIE = "session";
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 días
@@ -39,14 +38,6 @@ export function isSuperAdminEmail(email: string | null | undefined) {
 }
 
 /**
- * true si el correo pertenece a una cuenta administradora FIJA (ADMIN_EMAILS o super administrador).
- * No ve el rol otorgado desde la base: para eso usa `isAdminUser` con el campo `esAdmin` de la cuenta.
- */
-export function isAdminEmail(email: string | null | undefined) {
-  return ADMIN_EMAILS.includes(norm(email)) || isSuperAdminEmail(email);
-}
-
-/**
  * ¿Puede `actorEmail` administrar la cuenta `target` (nueva contraseña temporal, deshabilitar, cambiar permisos…)?
  * Nadie toca al super administrador, y solo el super administrador toca a otros administradores.
  */
@@ -56,9 +47,9 @@ export function canManageAccount(actorEmail: string | null | undefined, target: 
   return true;
 }
 
-/** Administrador completo: cuenta fija, super administrador o cuenta a la que el super administrador le dio el rol (`esAdmin`). */
+/** Administrador completo: el super administrador o una cuenta a la que él le dio el rol desde la página (`esAdmin`). */
 export function isAdminUser(u: { email: string | null | undefined; esAdmin?: boolean | null }) {
-  return isAdminEmail(u.email) || !!u.esAdmin;
+  return isSuperAdminEmail(u.email) || !!u.esAdmin;
 }
 
 /**

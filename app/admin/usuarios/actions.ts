@@ -1,7 +1,7 @@
 "use server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
-import { isAllowedEmail, isAdminEmail, isAdminUser, canManageAccount } from "@/lib/auth";
+import { isAllowedEmail, isSuperAdminEmail, isAdminUser, canManageAccount } from "@/lib/auth";
 import { sendTempPasswordEmail } from "@/lib/password-reset";
 import { generateTempPassword, encryptTempPassword, decryptTempPassword } from "@/lib/temp-password";
 import { registrarBitacora } from "@/lib/bitacora";
@@ -46,7 +46,7 @@ export async function createCoordinatorAction(_prev: CrearState, formData: FormD
 
   if (!nombre || !email) return { ok: false, message: "Completa el nombre y el correo." };
   if (!EMAIL_RE.test(email) || !isAllowedEmail(email)) return { ok: false, message: "Solo se permiten correos institucionales @inacapmail.cl." };
-  if (isAdminEmail(email)) return { ok: false, message: "Ese correo es el de la cuenta administradora." };
+  if (isSuperAdminEmail(email)) return { ok: false, message: "Ese correo es el de la cuenta del super administrador." };
   if (await prisma.user.findUnique({ where: { email } })) return { ok: false, message: "Ya existe una cuenta con ese correo." };
 
   // La cuenta nace con una contraseña temporal aleatoria que se envía a su correo; al entrar por primera vez debe cambiarla.

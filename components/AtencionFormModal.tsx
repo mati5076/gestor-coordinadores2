@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { createAtencion, updateAtencion, deleteAtencion } from "@/app/atenciones/actions";
 import { useRouter } from "next/navigation";
-import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera } from "@/lib/logic";
+import { TIPOS_ATENCION, AtencionDTO, CoordinadorOpt, coordinadoresDeCarrera, etiquetaResponsable } from "@/lib/logic";
 import StudentPicker, { type StudentOpt } from "@/components/StudentPicker";
 import { useDialog } from "@/components/Dialog";
 import { fmtDuracion, fmtSegundos, msToMinutes, segToHHMMSS } from "@/lib/duration";
@@ -116,7 +116,7 @@ export default function AtencionFormModal({
                     {isAdmin ? (
                       <select required name="responsable" value={respValue} onChange={(e) => setResp(e.target.value)} disabled={!studentRut}>
                         <option value="">{!studentRut ? "Primero elige al estudiante" : "Selecciona al coordinador"}</option>
-                        {opciones.map((n) => <option key={n} value={n}>{n}</option>)}
+                        {opciones.map((n) => <option key={n} value={n}>{etiquetaResponsable(coordinadores, n)}</option>)}
                       </select>
                     ) : (
                       <input name="responsable" value={responsableFijo} readOnly aria-readonly="true" style={{ background: "var(--hover)", cursor: "not-allowed" }} title="El responsable es el coordinador con la sesión iniciada" />

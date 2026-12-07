@@ -72,7 +72,7 @@ export default function Sidebar({ user }: { user: SessionUser | null }) {
             <div className="avatar">{initials(user.nombre)}</div>
             <div className="user-badge-text side-label">
               <b>{user.nombre}</b>
-              <span>{user.email}</span>
+              <span title={user.email}>{user.rol ? `(${user.rol})` : user.email}</span>
             </div>
           </Link>
           <LogoutButton className="logout-btn" />

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { computeKPIs, computeAlerts, computeRisk, RISK_LABEL, type StudentDTO, type AtencionDTO, type KPIs, type Alert } from "@/lib/logic";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { getScopeForUser, type Scope } from "@/lib/scope";
-import { isAdminUser } from "@/lib/auth";
+import { rolDe, nombreConRol, ROL_NOMBRE, type Rol } from "@/lib/roles";
 import { PANEL_BLOQUES, PERMISOS, type PanelClave } from "@/lib/permisos";
 import { fmtMin, segToHHMMSS } from "@/lib/duration";
 import { formatRut } from "@/lib/rut";
@@ -136,6 +136,8 @@ export type AtencionRow = { fecha: string; estudiante: string; rut: string; tipo
 
 export type FichaCoordinador = {
   nombre: string; email: string; habilitado: boolean; carreras: string[];
+  /** Rol de la cuenta: «coordinador», «administrador» o «super administrador». */
+  rol: string;
   permisos: { label: string; activo: boolean }[];
   ocultos: string[];
 };
@@ -168,11 +170,13 @@ export type PanelReporte = {
 const ESTADO: Record<string, string> = { abierto: "Abierto", seguimiento: "En seguimiento", cerrado: "Cerrado" };
 const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
 
-export type Coordinador = { id: string; nombre: string; email: string; habilitado: boolean };
+/** Cuenta con panel propio: un coordinador o un administrador (el administrador también es un coordinador más, con todas las carreras). */
+export type Coordinador = { id: string; nombre: string; email: string; habilitado: boolean; rol: Rol };
 
+/** Todas las cuentas que tienen panel (coordinadores y administradores), ordenadas por nombre. */
 export async function listarCoordinadores(): Promise<Coordinador[]> {
   const users = await prisma.user.findMany({ select: { id: true, nombre: true, email: true, habilitado: true, esAdmin: true }, orderBy: { nombre: "asc" } });
-  return users.filter((u) => !isAdminUser(u)).map(({ esAdmin: _esAdmin, ...c }) => c);
+  return users.map(({ esAdmin, ...c }) => ({ ...c, rol: rolDe({ email: c.email, esAdmin }) }));
 }
 
 /** Panel general (global o de un coordinador) en forma de datos listos para volcar a Excel, PDF o Word. */
@@ -242,15 +246,21 @@ export function armarReporte(c: PanelCalc, { alcance, individual, coord, hoy = t
   let ficha: FichaCoordinador | null = null;
   if (coord) {
     ficha = {
-      nombre: coord.nombre, email: coord.email, habilitado: coord.habilitado, carreras: alcance.carreras ?? [],
+      nombre: coord.nombre, email: coord.email, habilitado: coord.habilitado, rol: ROL_NOMBRE[coord.rol],
+      // El administrador atiende todas las carreras (alcance.carreras = null).
+      carreras: alcance.carreras ?? ["Todas las carreras"],
       permisos: PERMISOS.map((p) => ({ label: p.label, activo: alcance.permisos[p.clave] })),
       ocultos: PANEL_BLOQUES.filter((b) => ocultos.has(b.clave)).map((b) => b.label),
     };
   }
 
   return {
-    titulo: coord ? `Ficha de ${coord.nombre}` : "Panel general (todos los coordinadores)",
-    alcance: coord ? `Sus estudiantes (carreras que atiende) y las atenciones donde ${coord.nombre} es el responsable.` : "Todos los estudiantes activos y todas las atenciones.",
+    titulo: coord ? `Ficha de ${nombreConRol(coord.nombre, coord.rol)}` : "Panel general (todos los coordinadores)",
+    alcance: coord
+      ? (coord.rol === "coordinador"
+        ? `Sus estudiantes (carreras que atiende) y las atenciones donde ${coord.nombre} es el responsable.`
+        : `Todos los estudiantes activos (atiende todas las carreras) y las atenciones donde ${coord.nombre} es el responsable.`)
+      : "Todos los estudiantes activos y todas las atenciones.",
     ficha, kpis, graficos,
     riesgo: { alto: riesgo.rojo, medio: riesgo.amarillo, bajo: riesgo.verde },
     totalEstudiantes: c.students.length, totalAtenciones: c.propias.length,

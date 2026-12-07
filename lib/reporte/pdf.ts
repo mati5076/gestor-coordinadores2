@@ -199,8 +199,8 @@ function seccion(d: Doc, s: PanelReporte) {
   d.h1(s.titulo);
   d.p(s.alcance, { color: GREY });
   if (s.ficha) {
-    d.h2("Datos del coordinador");
-    d.p(`Nombre: ${s.ficha.nombre}`, { bold: true, gap: 0 });
+    d.h2("Datos de la cuenta");
+    d.p(`Nombre: ${s.ficha.nombre} (${s.ficha.rol})`, { bold: true, gap: 0 });
     d.p(`Correo: ${s.ficha.email} · Cuenta ${s.ficha.habilitado ? "habilitada" : "deshabilitada"}`, { gap: 0 });
     d.p(`Carreras que atiende: ${s.ficha.carreras.length ? s.ficha.carreras.join(", ") : "ninguna asignada"}`, { gap: 0 });
     d.p(`Permisos: ${s.ficha.permisos.map((p) => `${p.label}: ${p.activo ? "sí" : "no"}`).join(" · ")}`, { gap: 0 });

@@ -23,7 +23,7 @@ export async function hasRevokedSession(): Promise<boolean> {
   return !!payload && !(await getSession());
 }
 
-/** Sesión válida de una cuenta administradora (fija, super administrador o con el rol otorgado), o `null`. Úsalo en las acciones de /admin. */
+/** Sesión válida de una cuenta administradora (super administrador o con el rol otorgado desde la página), o `null`. Úsalo en las acciones de /admin. */
 export async function getAdminSession(): Promise<ActiveSession | null> {
   const session = await getSession();
   return session?.isAdmin ? session : null;
