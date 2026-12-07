@@ -2,24 +2,38 @@
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
 import { isAllowedEmail, isAdminEmail } from "@/lib/auth";
-import { issueResetToken, resetLink, sendResetEmail } from "@/lib/password-reset";
+import { sendTempPasswordEmail } from "@/lib/password-reset";
+import { generateTempPassword, encryptTempPassword, decryptTempPassword } from "@/lib/temp-password";
 import { registrarBitacora } from "@/lib/bitacora";
 import { PANEL_BLOQUES, PERMISOS, serializeOcultos } from "@/lib/permisos";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 
-export type CrearState = { ok: boolean; message: string; link?: string } | undefined;
+export type CrearState = { ok: boolean; message: string; temp?: string } | undefined;
 
-const INVITE_TTL_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Genera el enlace de "crea tu contraseña", lo envía por correo y, si el envío falla, lo devuelve para que el admin lo comparta. */
-async function invite(user: { id: string; email: string; nombre: string }): Promise<{ sent: boolean; link: string; error?: string }> {
-  const token = await issueResetToken(user.id, INVITE_TTL_HOURS * 60);
-  const link = resetLink(token, true);
-  const error = await sendResetEmail({ to: user.email, nombre: user.nombre, link, nuevo: true, horas: INVITE_TTL_HOURS });
-  return { sent: !error, link, error: error ?? undefined };
+/**
+ * Genera una contraseña temporal nueva para la cuenta, la guarda (hash bcrypt para iniciar sesión + copia cifrada para que el
+ * administrador pueda consultarla) y la envía por correo al coordinador. Si el correo falla, devuelve la contraseña para que
+ * el administrador se la entregue.
+ */
+async function issueTempPassword(user: { id: string; email: string; nombre: string }, nueva: boolean): Promise<{ sent: boolean; temp: string; error?: string }> {
+  const temp = generateTempPassword();
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      password: await bcrypt.hash(temp, 10),
+      tempPassword: encryptTempPassword(temp),
+      tempPasswordAt: new Date(),
+      failedAttempts: 0,
+      resetTokenHash: null, // cualquier enlace de contraseña anterior queda sin efecto
+      resetTokenExp: null,
+    },
+  });
+  const error = await sendTempPasswordEmail({ to: user.email, nombre: user.nombre, password: temp, nueva });
+  return { sent: !error, temp, error: error ?? undefined };
 }
 
 export async function createCoordinatorAction(_prev: CrearState, formData: FormData): Promise<CrearState> {
@@ -35,38 +49,63 @@ export async function createCoordinatorAction(_prev: CrearState, formData: FormD
   if (isAdminEmail(email)) return { ok: false, message: "Ese correo es el de la cuenta administradora." };
   if (await prisma.user.findUnique({ where: { email } })) return { ok: false, message: "Ya existe una cuenta con ese correo." };
 
-  // La cuenta nace con una contraseña aleatoria que nadie conoce; el coordinador define la suya con el enlace.
+  // La cuenta nace con una contraseña temporal aleatoria que se envía a su correo; al entrar por primera vez debe cambiarla.
   // Las cuentas nuevas nacen SIN permisos especiales (no eliminan, importan ni exportan): el administrador se los da en
   // Administración → Permisos de coordinadores. (El valor por defecto `true` de la base solo protege a las cuentas que ya existían.)
   const user = await prisma.user.create({
     data: { nombre, email, password: await bcrypt.hash(randomBytes(24).toString("hex"), 10), permEliminar: false, permImportar: false, permExportar: false },
   });
-  const r = await invite(user);
+  const r = await issueTempPassword(user, true);
   await registrarBitacora({
     tipo: "cuenta", accion: "creó", titulo: `Cuenta de coordinador creada: ${nombre} (${email})`,
-    detalle: r.sent ? "Se envió el enlace para que defina su contraseña." : "No se pudo enviar el correo de invitación; el enlace se entregó al administrador.",
+    detalle: r.sent ? "Se envió su contraseña temporal por correo." : "No se pudo enviar el correo con la contraseña temporal; se entregó al administrador.",
     actor: admin,
   });
   revalidatePath("/admin/usuarios");
 
-  if (r.sent) return { ok: true, message: `Cuenta creada. Enviamos a ${email} un enlace para que cree su contraseña (válido ${INVITE_TTL_HOURS} h).` };
+  if (r.sent) return { ok: true, message: `Cuenta creada. Enviamos a ${email} su contraseña temporal. La puedes ver en Administración → Cuentas hasta que la cambie.` };
   return {
     ok: true,
-    message: `Cuenta creada, pero no se pudo enviar el correo (${r.error}). Comparte este enlace con ${nombre} (válido ${INVITE_TTL_HOURS} h):`,
-    link: r.link,
+    message: `Cuenta creada, pero no se pudo enviar el correo (${r.error}). Entrégale esta contraseña temporal a ${nombre}:`,
+    temp: r.temp,
   };
 }
 
-/** Emite un enlace nuevo para un coordinador (invitación vencida, olvidó la contraseña, etc.). */
+/** Genera y envía una contraseña temporal nueva a un coordinador (olvidó la suya, el correo no llegó, etc.). */
 export async function resendInviteAction(userId: string): Promise<CrearState> {
-  if (!(await getAdminSession())) return { ok: false, message: "No autorizado." };
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user || isAdminEmail(user.email)) return { ok: false, message: "Usuario no encontrado." };
-  if (!user.habilitado) return { ok: false, message: "La cuenta está deshabilitada. Habilítala primero para enviarle un enlace." };
+  if (!user.habilitado) return { ok: false, message: "La cuenta está deshabilitada. Habilítala primero para enviarle una contraseña temporal." };
 
-  const r = await invite(user);
-  if (r.sent) return { ok: true, message: `Enlace enviado a ${user.email}.` };
-  return { ok: true, message: `No se pudo enviar el correo (${r.error}). Comparte este enlace con ${user.nombre}:`, link: r.link };
+  const r = await issueTempPassword(user, false);
+  await registrarBitacora({
+    tipo: "cuenta", accion: "generó", titulo: `Contraseña temporal nueva para ${user.nombre} (${user.email})`,
+    detalle: r.sent ? "Se envió por correo." : "No se pudo enviar el correo; se entregó al administrador.",
+    actor: admin,
+  });
+  revalidatePath("/admin/usuarios");
+  if (r.sent) return { ok: true, message: `Contraseña temporal nueva enviada a ${user.email}.` };
+  return { ok: true, message: `No se pudo enviar el correo (${r.error}). Entrégale esta contraseña temporal a ${user.nombre}:`, temp: r.temp };
+}
+
+/**
+ * Muestra al administrador la contraseña temporal vigente de un coordinador (solo mientras no la haya cambiado).
+ * Se descifra en el servidor únicamente a pedido del administrador y cada consulta queda en la bitácora (sin guardar el valor).
+ */
+export async function revealTempPasswordAction(userId: string): Promise<{ ok: boolean; message?: string; temp?: string }> {
+  const admin = await getAdminSession();
+  if (!admin) return { ok: false, message: "No autorizado." };
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { nombre: true, email: true, tempPassword: true } });
+  if (!user) return { ok: false, message: "Usuario no encontrado." };
+  if (!user.tempPassword) return { ok: false, message: "Esta cuenta ya definió su propia contraseña." };
+  const temp = decryptTempPassword(user.tempPassword);
+  if (!temp) return { ok: false, message: "No se pudo leer la contraseña temporal. Genera una nueva." };
+  await registrarBitacora({
+    tipo: "cuenta", accion: "consultó", titulo: `Contraseña temporal consultada: ${user.nombre} (${user.email})`, actor: admin,
+  });
+  return { ok: true, temp };
 }
 
 /** Deshabilita o vuelve a habilitar una cuenta. La cuenta deshabilitada no puede iniciar sesión (ni seguir usando una sesión abierta) ni recibir correos. */

@@ -17,7 +17,7 @@ function Msg({ s }: { s: { ok?: boolean; error?: string; info?: string } | undef
 }
 
 /** «Mi perfil»: nombre editable, correo solo lectura y cambio de contraseña con confirmación y ojo para verla. */
-export default function ProfileForm({ nombre, email, rol }: { nombre: string; email: string; rol: string }) {
+export default function ProfileForm({ nombre, email, rol, temporal = false }: { nombre: string; email: string; rol: string; temporal?: boolean }) {
   const [nState, nAction] = useFormState(updateNombreAction, undefined);
   const [pState, pAction] = useFormState(changePasswordAction, undefined);
   const pwForm = useRef<HTMLFormElement>(null);
@@ -34,6 +34,12 @@ export default function ProfileForm({ nombre, email, rol }: { nombre: string; em
           <span className="kpi-pill blue">{rol}</span>
         </div>
       </div>
+
+      {temporal && (
+        <div className="notice notice-err" style={{ marginBottom: 16 }}>
+          <b>Estás usando una contraseña temporal.</b> Por seguridad, cámbiala ahora por una propia: escribe la temporal como «contraseña actual» en el cuadro «Cambiar contraseña».
+        </div>
+      )}
 
       <div className="profile-grid">
         <div className="card card-pad">

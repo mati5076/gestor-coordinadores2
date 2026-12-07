@@ -29,6 +29,8 @@ export default async function AdminUsuariosPage({ searchParams }: { searchParams
             createdAt: u.createdAt.toISOString().slice(0, 10),
             isAdmin: isAdminEmail(u.email),
             habilitado: u.habilitado,
+            tempPendiente: Boolean(u.tempPassword),
+            tempPasswordAt: u.tempPasswordAt ? u.tempPasswordAt.toISOString().slice(0, 10) : null,
             carreraIds: u.carreras.map((c) => c.id),
             permEliminar: u.permEliminar,
             permImportar: u.permImportar,

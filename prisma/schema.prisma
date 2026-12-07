@@ -28,6 +28,13 @@ model User {
   resetTokenHash String?
   resetTokenExp  DateTime?
 
+  // Contraseña temporal de una cuenta nueva (o renovada por el administrador). Se guarda CIFRADA (AES-256-GCM, ver
+  // lib/temp-password.ts), no en claro, para que el administrador pueda consultarla en Administración mientras el
+  // coordinador no la cambie. Al definir su contraseña propia se borra (queda en null). La contraseña "real" sigue
+  // guardándose solo como hash bcrypt en `password`.
+  tempPassword   String?
+  tempPasswordAt DateTime?
+
   // Cuenta habilitada para usar la página. El administrador puede deshabilitarla
   // (no puede iniciar sesión ni recibir correos) y volver a habilitarla.
   habilitado Boolean @default(true)

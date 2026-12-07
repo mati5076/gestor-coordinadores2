@@ -81,3 +81,37 @@ export async function sendResetEmail(opts: { to: string; nombre: string; link: s
     return (e as Error).message;
   }
 }
+
+/** Envía al coordinador su contraseña temporal (cuenta nueva o renovada). Devuelve el error (texto) o null si salió bien. */
+export async function sendTempPasswordEmail(opts: { to: string; nombre: string; password: string; nueva: boolean }): Promise<string | null> {
+  if (!isSmtpConfigured()) return "SMTP no configurado en el servidor (.env).";
+  let base = "";
+  try { base = getAppUrl(); } catch { base = getAppUrlSafe(); }
+  const login = base ? `${base}/login` : "";
+  const titulo = opts.nueva ? "Tu cuenta de coordinador" : "Tu nueva contraseña temporal";
+  const intro = opts.nueva
+    ? "El administrador creó tu cuenta de coordinador en Seguimiento — Atención estudiantil. Para entrar, usa esta contraseña temporal:"
+    : "El administrador generó una nueva contraseña temporal para tu cuenta de Seguimiento — Atención estudiantil:";
+  const nota = "Al iniciar sesión por primera vez te pediremos cambiarla por una contraseña propia (menú de tu usuario → Mi perfil). No la compartas con nadie. Si no esperabas este correo, avisa al administrador.";
+  try {
+    await sendMail({
+      to: opts.to,
+      subject: `${titulo} — Seguimiento estudiantil`,
+      text: `Hola ${opts.nombre},\n\n${intro}\n\nCorreo: ${opts.to}\nContraseña temporal: ${opts.password}\n${login ? `\nIngresa en: ${login}\n` : ""}\n${nota}`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:520px;color:#2b2b2b">
+  <div style="background:#E30613;color:#fff;padding:14px 18px;font-weight:700;font-size:16px">${titulo}</div>
+  <div style="padding:16px 18px;border:1px solid #e6e6e6;border-top:none">
+    <p>Hola ${esc(opts.nombre)},</p><p>${intro}</p>
+    <p style="margin:6px 0 4px;color:#6b6b6b;font-size:12px">Correo</p>
+    <p style="margin:0 0 12px;font-weight:600">${esc(opts.to)}</p>
+    <p style="margin:6px 0 4px;color:#6b6b6b;font-size:12px">Contraseña temporal</p>
+    <p style="margin:0 0 16px;font-family:Consolas,Menlo,monospace;font-size:20px;letter-spacing:1px;background:#f4f4f4;border:1px solid #e0e0e0;border-radius:6px;padding:10px 14px;display:inline-block">${esc(opts.password)}</p>
+    ${login ? `<p style="margin:8px 0 20px"><a href="${login}" style="background:#E30613;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600">Iniciar sesión</a></p>` : ""}
+    <p style="color:#6b6b6b;font-size:12px">${nota}</p>
+  </div></div>`,
+    });
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}

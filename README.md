@@ -69,9 +69,17 @@ Te va a redirigir a `/login`. Cuentas de ejemplo del seed:
 - **No hay registro público.** Las cuentas de coordinadores nuevos las crea
   `admin@inacapmail.cl` desde **Administración** (`/admin/usuarios`, visible solo para esa
   cuenta; se revalida en el middleware y en cada acción del servidor). Al crear una cuenta
-  se envía al coordinador un correo con un enlace (72 h, un solo uso) para que defina su
-  contraseña; si el correo no sale, el panel muestra el enlace para compartirlo. Cada fila
-  tiene "Enviar enlace de contraseña" para emitir uno nuevo.
+  se genera una **contraseña temporal** aleatoria (12 caracteres, `lib/temp-password.ts`) y se
+  envía al correo del coordinador. Al iniciar sesión con ella, el login lo lleva a **Mi perfil**
+  para que defina la suya; al hacerlo, la temporal se borra. Si el correo no sale, el panel muestra
+  la contraseña para entregarla. Cada fila de **Administración → Cuentas** tiene "Nueva contraseña
+  temporal" para generar otra, y mientras la temporal siga vigente el administrador puede verla con
+  **Ver contraseña** (se descifra en el servidor solo a su pedido y cada consulta queda en la bitácora).
+  La temporal se guarda **cifrada con AES-256-GCM** (clave derivada de `AUTH_SECRET`); la contraseña con
+  la que se inicia sesión sigue siendo solo un hash bcrypt. Si cambias `AUTH_SECRET`, las temporales
+  pendientes ya no se pueden leer: genera una nueva.
+  **Migración:** `npx prisma db push` (agrega `User.tempPassword` y `User.tempPasswordAt`) o ejecuta
+  `prisma/migrate-temp-password.sql` en el SQL Editor de Supabase.
 - **Cambio de contraseña tras 3 errores:** los intentos fallidos se cuentan en la base de datos
   (`User.failedAttempts`). Al tercero, el login muestra el botón **Cambiar contraseña**, que envía
   un enlace (1 h, un solo uso) al correo de la cuenta. La página `/cambiar-password` pide

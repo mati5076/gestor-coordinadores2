@@ -24,6 +24,8 @@ export async function resetPasswordAction(_prev: ResetState, formData: FormData)
       failedAttempts: 0,
       resetTokenHash: null, // el enlace se puede usar una sola vez
       resetTokenExp: null,
+      tempPassword: null, // si tenía una contraseña temporal pendiente, deja de valer
+      tempPasswordAt: null,
     },
   });
   return { ok: true };

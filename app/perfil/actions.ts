@@ -62,7 +62,7 @@ export async function changePasswordAction(_prev: PerfilState, formData: FormDat
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { password: await bcrypt.hash(nueva, 10), failedAttempts: 0, resetTokenHash: null, resetTokenExp: null },
+    data: { password: await bcrypt.hash(nueva, 10), failedAttempts: 0, resetTokenHash: null, resetTokenExp: null, tempPassword: null, tempPasswordAt: null },
   });
   return { ok: true, info: "Contraseña actualizada." };
 }

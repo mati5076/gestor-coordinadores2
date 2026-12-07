@@ -52,6 +52,9 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     maxAge: SESSION_COOKIE_MAX_AGE,
   });
 
+  // Entró con la contraseña temporal que le envió el administrador: lo llevamos a «Mi perfil» para que defina la suya.
+  if (user.tempPassword) redirect("/perfil?cambio=1");
+
   // Si venía de un enlace (p. ej. el de un correo de alertas), vuelve exactamente a esa pantalla.
   redirect(safeNextPath(String(formData.get("next") || "")));
 }

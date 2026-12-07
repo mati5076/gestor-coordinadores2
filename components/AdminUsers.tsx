@@ -3,12 +3,12 @@ import { useRef, useState, useTransition } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { fmtDate } from "@/components/ui";
 import { useDialog } from "@/components/Dialog";
-import { createCoordinatorAction, resendInviteAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, setCoordinatorPermisosAction, type CrearState } from "@/app/admin/usuarios/actions";
+import { createCoordinatorAction, resendInviteAction, revealTempPasswordAction, setUserEnabledAction, createCarreraAction, deleteCarreraAction, setCarreraAreaAction, setCoordinatorCarrerasAction, setCoordinatorPermisosAction, type CrearState } from "@/app/admin/usuarios/actions";
 import { PERMISOS, PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import DescargaReporte from "@/components/DescargaReporte";
 
 export type UserRow = {
-  id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; carreraIds: string[];
+  id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; habilitado: boolean; tempPendiente: boolean; tempPasswordAt: string | null; carreraIds: string[];
   permEliminar: boolean; permImportar: boolean; permExportar: boolean; panelOcultos: PanelClave[];
 };
 export type CarreraRow = { id: string; nombre: string; area: string | null; estudiantes: number };
@@ -24,13 +24,42 @@ function Notice({ state }: { state: CrearState }) {
   return (
     <div className={`notice ${state.ok ? "notice-ok" : "notice-err"}`}>
       {state.message}
-      {state.link && (
-        <input readOnly value={state.link} onFocus={(e) => e.currentTarget.select()} style={{ marginTop: 8, width: "100%", fontSize: 12 }} />
+      {state.temp && (
+        <input readOnly value={state.temp} onFocus={(e) => e.currentTarget.select()} style={{ marginTop: 8, width: "100%", fontFamily: "ui-monospace, Consolas, monospace", fontSize: 15, letterSpacing: 1 }} />
       )}
     </div>
   );
 }
 
+
+/** Contraseña temporal de un coordinador: se descifra en el servidor solo cuando el administrador pulsa «Ver». */
+function TempPasswordCell({ user }: { user: UserRow }) {
+  const [valor, setValor] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  const [busy, start] = useTransition();
+  if (user.isAdmin) return <span className="muted">—</span>;
+  if (!user.tempPendiente) return <span className="muted">Ya definió la suya</span>;
+  if (valor) {
+    return (
+      <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <code style={{ fontFamily: "ui-monospace, Consolas, monospace", fontSize: 14, letterSpacing: 0.5, background: "var(--bg-soft, rgba(127,127,127,.12))", padding: "3px 8px", borderRadius: 6, userSelect: "all" }}>{valor}</code>
+        <button type="button" className="btn btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(valor); setCopiado(true); setTimeout(() => setCopiado(false), 1500); } catch { /* sin portapapeles */ } }}>{copiado ? "Copiada" : "Copiar"}</button>
+        <button type="button" className="btn btn-sm" onClick={() => setValor(null)}>Ocultar</button>
+      </span>
+    );
+  }
+  return (
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="badge" style={{ background: "var(--amarillo-tint, #FFF1C4)", color: "var(--warn-text, #8A5E00)" }}>Pendiente de cambio</span>
+      <button type="button" className="btn btn-sm" disabled={busy}
+        onClick={() => start(async () => { const r = await revealTempPasswordAction(user.id); if (r.ok && r.temp) { setValor(r.temp); setMsg(null); } else setMsg(r.message ?? "No se pudo leer."); })}>
+        {busy ? "…" : "Ver contraseña"}
+      </button>
+      {msg && <span className="muted" style={{ fontSize: 12 }}>{msg}</span>}
+    </span>
+  );
+}
 
 /** Tarjeta de una sección de Administración. La sección visible la elige el menú lateral (?vista=…). */
 function Panel({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
@@ -306,9 +335,10 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         </div>
       </Panel>}
 
-      {sec === "nuevo" && <Panel title="Nuevo coordinador" sub="Crea la cuenta y envíale el enlace para definir su contraseña">
+      {sec === "nuevo" && <Panel title="Nuevo coordinador" sub="Crea la cuenta: se genera una contraseña temporal y se envía a su correo">
         <p className="section-sub" style={{ marginTop: 0 }}>
-          Se crea la cuenta y se le envía un correo con un enlace para que defina su propia contraseña. Solo correos <b>@inacapmail.cl</b>.
+          Se crea la cuenta, se genera una <b>contraseña temporal</b> aleatoria y se envía al correo del coordinador. Al entrar por primera vez debe cambiarla.
+          Tú puedes consultarla en «Cuentas» mientras no la cambie. Solo correos <b>@inacapmail.cl</b>.
           Después asígnale sus carreras en «Carreras por coordinador».
         </p>
         <form ref={formRef} action={action}>
@@ -329,11 +359,11 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
         </form>
       </Panel>}
 
-      {sec === "cuentas" && <Panel title={`Cuentas (${users.length})`} sub="Habilita, deshabilita o reenvía el enlace de contraseña">
+      {sec === "cuentas" && <Panel title={`Cuentas (${users.length})`} sub="Habilita, deshabilita, genera una contraseña temporal nueva o consulta la vigente">
         <div style={{ overflowX: "auto" }}>
           <table>
             <thead>
-              <tr><th>Nombre</th><th>Correo</th><th>Estado</th><th>Creada</th><th></th></tr>
+              <tr><th>Nombre</th><th>Correo</th><th>Estado</th><th>Contraseña temporal</th><th>Creada</th><th></th></tr>
             </thead>
             <tbody>
               {users.map((u) => (
@@ -345,6 +375,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                       {u.habilitado ? "Habilitado" : "Deshabilitado"}
                     </span>
                   </td>
+                  <td><TempPasswordCell key={`${u.id}-${u.tempPasswordAt ?? ""}`} user={u} />{u.tempPendiente && u.tempPasswordAt && <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Generada el {fmtDate(u.tempPasswordAt)}</div>}</td>
                   <td className="muted">{fmtDate(u.createdAt)}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {!u.isAdmin && (
@@ -356,7 +387,7 @@ export default function AdminUsers({ users, carreras, seccion }: { users: UserRo
                             disabled={pending}
                             onClick={() => start(async () => setRowState({ id: u.id, state: await resendInviteAction(u.id) }))}
                           >
-                            Enviar enlace de contraseña
+                            Nueva contraseña temporal
                           </button>
                         )}{" "}
                         <button
