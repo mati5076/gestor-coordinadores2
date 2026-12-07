@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken, isAdminEmail, safeNextPath } from "@/lib/auth";
+import { SESSION_COOKIE, verifySessionToken, safeNextPath } from "@/lib/auth";
 
 // Rutas accesibles sin haber iniciado sesión. Ya no hay registro público: las cuentas
 // de coordinadores las crea el administrador en /admin/usuarios.
@@ -33,13 +33,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // /admin/* es solo para la cuenta administradora (las acciones además lo revalidan en el servidor).
-  if (pathname.startsWith("/admin") && !isAdminEmail(session.email)) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
+
 
   return NextResponse.next();
 }
