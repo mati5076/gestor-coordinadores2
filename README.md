@@ -139,7 +139,7 @@ una nueva).
 - `components/RiskAlertToasts.tsx`: dibuja las tarjetas apiladas y maneja
   el cierre.
 - Se monta una sola vez en `components/AppShell.tsx`, así que se ve en
-  cualquier pantalla protegida (no en `/login` ni `/registro`).
+  cualquier pantalla protegida (no en `/login`).
 
 ## Colores INACAP
 
