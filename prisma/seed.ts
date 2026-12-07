@@ -1,10 +1,12 @@
 import { segToTime } from "../lib/duration";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { ADMIN_EMAILS } from "../lib/auth";
 import { dvRut } from "../lib/rut";
-const ADMIN_EMAIL = ADMIN_EMAILS[0];
+// Cuenta administradora inicial (ya no está fija en el código). Después, el super administrador
+// decide quién más es administrador desde la página (Administración → Administradores).
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@inacapmail.cl").trim().toLowerCase();
 const prisma = new PrismaClient();
+
 
 // RUT de ejemplo con dígito verificador válido (ej. 20111222 → "20111222-K").
 const rutDe = (n: number) => `${n}-${dvRut(String(n))}`;
@@ -44,6 +46,7 @@ async function main() {
       email: "paula.vidal@inacapmail.cl",
       password: await bcrypt.hash("inacap2026", 10),
       carreras: { connect: [{ nombre: "Ingeniería Comercial" }, { nombre: "Psicología" }] },
+
     },
   });
   await prisma.user.create({
@@ -52,6 +55,14 @@ async function main() {
       email: "ana.fernandez@inacapmail.cl",
       password: await bcrypt.hash("inacap2026", 10),
       carreras: { connect: [{ nombre: "Ingeniería Comercial" }, { nombre: "Ingeniería en Telecomunicaciones" }] },
+    },
+  });
+    await prisma.user.create({
+    data: {
+      nombre: "Administrador",
+      email: ADMIN_EMAIL,
+      password: await bcrypt.hash(process.env.ADMIN_PASSWORD || "admin2026", 10),
+      esAdmin: true,
     },
   });
 
