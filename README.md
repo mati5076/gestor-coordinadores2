@@ -231,7 +231,6 @@ Toda la lógica vive en `lib/logic.ts`.
 | Semipresencial | 70 % |
 | Online | No lleva asistencia (solo rendimiento y evaluaciones) |
 | Otra | La escribe el coordinador |
-| Sin definir | 75 % |
 
 ### Cálculo del riesgo
 
