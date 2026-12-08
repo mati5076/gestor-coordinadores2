@@ -6,7 +6,7 @@ import { sendTempPasswordEmail } from "@/lib/password-reset";
 import { generateTempPassword, encryptTempPassword, decryptTempPassword } from "@/lib/temp-password";
 import { registrarBitacora } from "@/lib/bitacora";
 import { PANEL_BLOQUES, PERMISOS, serializeOcultos } from "@/lib/permisos";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/revalidar";
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 

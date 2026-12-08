@@ -56,7 +56,7 @@ model User {
   panelOcultos String  @default("")
 
   // Rol de administrador otorgado desde la base de datos por el SUPER ADMINISTRADOR (Administración → Administradores).
-  // Se suma a las cuentas fijas de lib/auth.ts (ADMIN_EMAILS y SUPER_ADMIN_EMAILS): es admin quien esté en esa lista O tenga esto en true.
+  // Es la única forma de ser administrador (salvo el super administrador, que vive en lib/auth.ts → SUPER_ADMIN_EMAILS).
   // Solo el super administrador puede cambiarlo; un administrador común no puede darle ni quitarle el rol a nadie.
   esAdmin Boolean @default(false)
 }
@@ -114,6 +114,7 @@ model Student {
   evaluacionesPerdidas Int      @default(0)
 
   @@index([deletedAt])
+  @@index([carrera, deletedAt]) // el alcance de cada coordinador filtra por carrera + no eliminados
 }
 
 // Materia que cursa un estudiante.
@@ -170,6 +171,8 @@ model Atencion {
 
   @@index([studentRut])
   @@index([deletedAt])
+  @@index([studentRut, deletedAt])
+  @@index([estado])
 }
 
 model Derivacion {
@@ -239,6 +242,7 @@ model Bitacora {
   studentNombre String?
 
   @@index([createdAt])
+  @@index([actorEmail])
   @@index([tipo])
   @@index([studentRut])
 }

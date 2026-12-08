@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { computeKPIs, computeAlerts, computeRisk, RISK_LABEL, type StudentDTO, type AtencionDTO, type KPIs, type Alert } from "@/lib/logic";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import { getScopeForUser, type Scope } from "@/lib/scope";
+import { datosDelAlcance } from "@/lib/alcance-datos";
 import { rolDe, nombreConRol, ROL_NOMBRE, type Rol } from "@/lib/roles";
 import { PANEL_BLOQUES, PERMISOS, type PanelClave } from "@/lib/permisos";
 import { fmtMin, segToHHMMSS } from "@/lib/duration";
@@ -31,12 +32,8 @@ export type PanelCalc = {
  * `alcance`: carreras y permisos de quien se mira. `individual`: true = panel de un coordinador (sus estudiantes y SUS atenciones).
  */
 export async function calcularPanel(alcance: Scope, individual: boolean, dueno: string): Promise<PanelCalc> {
-  const [studentsRaw, atencionesRaw] = await Promise.all([
-    prisma.student.findMany({ where: alcance.studentWhere, include: withMaterias }),
-    prisma.atencion.findMany({ where: alcance.atencionWhere }),
-  ]);
-  const students = studentsRaw.map(toStudentDTO);
-  const todas = atencionesRaw.map(toAtencionDTO);
+  // Lectura compartida con el layout (avisos) y con otras peticiones simultáneas: ver lib/alcance-datos.ts.
+  const { students, todas } = await datosDelAlcance(alcance);
   // Las métricas de atención de un coordinador salen de lo que él atendió; el riesgo de cada estudiante se calcula con todos sus casos abiertos.
   const propias = individual ? todas.filter((a) => mismoNombre(a.responsable, dueno)) : todas;
   const k = computeKPIs(students, propias);

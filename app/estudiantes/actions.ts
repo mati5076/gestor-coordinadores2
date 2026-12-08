@@ -1,6 +1,6 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/revalidar";
 import { MODALIDADES } from "@/lib/logic";
 import { requireScope, assertStudentAccess, carrerasDisponibles, errorSinPermiso } from "@/lib/scope";
 import { randomBytes } from "crypto";
