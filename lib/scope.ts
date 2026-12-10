@@ -1,4 +1,3 @@
-import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -30,11 +29,7 @@ export type Scope = {
   studentEliminadosWhere: Prisma.StudentWhereInput;
 };
 
-// `cache`: el layout y la página piden el mismo alcance en una petición; la consulta se hace una sola vez.
-const scopeCache = cache(async (id: string, email: string, nombre: string): Promise<Scope> => scopeDeUsuario({ id, email, nombre }));
-export const getScopeForUser = (user: { id: string; email: string; nombre: string }): Promise<Scope> => scopeCache(user.id, user.email, user.nombre);
-
-async function scopeDeUsuario(user: { id: string; email: string; nombre: string }): Promise<Scope> {
+export async function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
   const u = await prisma.user.findUnique({
     where: { id: user.id },
     select: { esAdmin: true, carreras: { select: { nombre: true } }, permEliminar: true, permImportar: true, permExportar: true, panelOcultos: true },

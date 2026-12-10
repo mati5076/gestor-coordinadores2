@@ -1,11 +1,12 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 import { MODALIDADES } from "@/lib/logic";
 import { requireScope, assertStudentAccess, carrerasDisponibles, errorSinPermiso } from "@/lib/scope";
 import { randomBytes } from "crypto";
 import { normalizeRut, formatRut } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
+import { errorMotivo } from "@/lib/validacion";
 
 /** `rut` viene en createStudent/updateStudent: el RUT (normalizado) con el que quedó guardado el estudiante. */
 export type StudentActionResult = { ok: boolean; message?: string; rut?: string };
@@ -257,7 +258,8 @@ export async function deleteStudent(rut: string, motivo: string): Promise<Studen
   if (sinPermiso) return { ok: false, message: sinPermiso };
   // El motivo es obligatorio también en el servidor (no basta con deshabilitar el botón en pantalla).
   const motivoLimpio = (motivo ?? "").replace(/\s+/g, " ").trim();
-  if (motivoLimpio.length < 5) return { ok: false, message: "Debes indicar el motivo de la eliminación (al menos 5 caracteres)." };
+  const errMotivo = errorMotivo(motivoLimpio);
+  if (errMotivo) return { ok: false, message: errMotivo };
   try {
     await assertStudentAccess(scope, rut);
   } catch {

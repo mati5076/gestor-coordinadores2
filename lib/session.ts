@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE, SessionPayload, verifySessionToken, isAdminUser, isSuperAdminEmail } from "@/lib/auth";
@@ -7,8 +6,7 @@ import { SESSION_COOKIE, SessionPayload, verifySessionToken, isAdminUser, isSupe
 export type ActiveSession = SessionPayload & { isAdmin: boolean; isSuperAdmin: boolean };
 
 /** Lee y valida la sesión actual desde la cookie. Úsalo en Server Components y Server Actions. */
-// `cache`: el layout y la página piden la sesión en la misma petición; así la consulta a la base se hace una sola vez.
-export const getSession = cache(async (): Promise<ActiveSession | null> => {
+export async function getSession(): Promise<ActiveSession | null> {
   const payload = await verifySessionToken(cookies().get(SESSION_COOKIE)?.value);
   if (!payload) return null;
   // El middleware (runtime Edge) no puede consultar la base de datos, así que aquí se revalida
@@ -17,7 +15,7 @@ export const getSession = cache(async (): Promise<ActiveSession | null> => {
   if (!user || !user.habilitado) return null;
   // El rol se lee de la base en cada petición (no de la cookie): si el super admin quita el rol, deja de valer de inmediato.
   return { ...payload, isAdmin: isAdminUser({ email: payload.email, esAdmin: user.esAdmin }), isSuperAdmin: isSuperAdminEmail(payload.email) };
-});
+}
 
 /** true si la cookie de sesión es válida (firma y vigencia) pero la cuenta ya no está habilitada / no existe. */
 export async function hasRevokedSession(): Promise<boolean> {

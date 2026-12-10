@@ -8,6 +8,7 @@ import { PERMISOS, PANEL_BLOQUES, type PanelClave } from "@/lib/permisos";
 import DescargaReporte from "@/components/DescargaReporte";
 import { setAdminRoleAction } from "@/app/admin/super/actions";
 import { ROL_NOMBRE, type Rol } from "@/lib/roles";
+import { limpiarNombre, NOMBRE_MIN, NOMBRE_MAX } from "@/lib/validacion";
 
 export type UserRow = {
   id: string; nombre: string; email: string; createdAt: string; isAdmin: boolean; rol: Rol; adminOtorgado: boolean; habilitado: boolean; tempPendiente: boolean; tempPasswordAt: string | null; carreraIds: string[];
@@ -352,7 +353,12 @@ export default function AdminUsers({ users, carreras, seccion, esSuperAdmin = fa
           <div className="field-row">
             <div className="field">
               <label>Nombre completo</label>
-              <input required name="nombre" autoComplete="off" />
+              <input
+                required name="nombre" autoComplete="off" minLength={NOMBRE_MIN} maxLength={NOMBRE_MAX}
+                pattern="[\p{L}\p{M} ]+" title="Solo letras y espacios (sin números ni caracteres especiales)"
+                onInput={(e) => { const el = e.currentTarget; const limpio = limpiarNombre(el.value); if (limpio !== el.value) el.value = limpio; }}
+              />
+              <small className="muted">Solo letras y espacios; no se aceptan números ni símbolos como @ &quot; ! | ° ¡ ? ¿ /</small>
             </div>
             <div className="field">
               <label>Correo institucional</label>

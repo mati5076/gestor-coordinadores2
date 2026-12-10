@@ -139,36 +139,8 @@ export const todayStr = () => new Date().toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) =>
   Math.round((new Date(b + "T00:00:00").getTime() - new Date(a + "T00:00:00").getTime()) / 86400000);
 
-type RiskResult = { level: RiskLevel; manual: boolean; reasons: string[] };
-
-// RENDIMIENTO: computeRisk se llama varias veces por estudiante en una misma petición (KPIs, alertas, distribución de riesgo, avisos).
-// Antes cada llamada recorría TODAS las atenciones (O(estudiantes × atenciones)). Ahora se cuentan una sola vez los casos abiertos por
-// estudiante y se recuerda el resultado, ligado al arreglo de atenciones (WeakMap: se libera solo cuando el arreglo deja de usarse).
-const abiertasCache = new WeakMap<AtencionDTO[], Map<string, number>>();
-const riskCache = new WeakMap<AtencionDTO[], WeakMap<StudentDTO, RiskResult>>();
-
-function abiertasPorEstudiante(atenciones: AtencionDTO[]): Map<string, number> {
-  let m = abiertasCache.get(atenciones);
-  if (!m) {
-    m = new Map();
-    for (const a of atenciones) if (a.estado !== "cerrado") m.set(a.studentRut, (m.get(a.studentRut) ?? 0) + 1);
-    abiertasCache.set(atenciones, m);
-  }
-  return m;
-}
-
 /** Calcula el nivel de riesgo de un estudiante (o usa el override manual). */
-export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): RiskResult {
-  let porAlumno = riskCache.get(atenciones);
-  if (!porAlumno) { porAlumno = new WeakMap(); riskCache.set(atenciones, porAlumno); }
-  const hit = porAlumno.get(student);
-  if (hit) return hit;
-  const r = computeRiskUncached(student, atenciones);
-  porAlumno.set(student, r);
-  return r;
-}
-
-function computeRiskUncached(student: StudentDTO, atenciones: AtencionDTO[]): RiskResult {
+export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { level: RiskLevel; manual: boolean; reasons: string[] } {
   if (student.riesgoManual) {
     return { level: student.riesgoManual, manual: true, reasons: ["Nivel asignado manualmente."] };
   }
@@ -215,7 +187,7 @@ function computeRiskUncached(student: StudentDTO, atenciones: AtencionDTO[]): Ri
     }
   }
 
-  const abiertas = abiertasPorEstudiante(atenciones).get(student.rut) ?? 0;
+  const abiertas = atenciones.filter((a) => a.studentRut === student.rut && a.estado !== "cerrado").length;
   if (abiertas >= 3) {
     score = Math.max(score, 2);
     reasons.push(`${abiertas} casos abiertos simultáneos.`);

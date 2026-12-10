@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/session";
 import { registrarBitacora } from "@/lib/bitacora";
 import { normalizeRut, formatRut } from "@/lib/rut";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 
 export type ObservacionResult = { ok: boolean; message?: string };
 

@@ -6,8 +6,9 @@ import { sendTempPasswordEmail } from "@/lib/password-reset";
 import { generateTempPassword, encryptTempPassword, decryptTempPassword } from "@/lib/temp-password";
 import { registrarBitacora } from "@/lib/bitacora";
 import { PANEL_BLOQUES, PERMISOS, serializeOcultos } from "@/lib/permisos";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
+import { errorNombrePersona, normalizarNombre } from "@/lib/validacion";
 import bcrypt from "bcryptjs";
 
 export type CrearState = { ok: boolean; message: string; temp?: string } | undefined;
@@ -41,10 +42,12 @@ export async function createCoordinatorAction(_prev: CrearState, formData: FormD
   const admin = await getAdminSession();
   if (!admin) return { ok: false, message: "No autorizado." };
 
-  const nombre = String(formData.get("nombre") || "").trim();
+  const nombre = normalizarNombre(String(formData.get("nombre") || ""));
   const email = String(formData.get("email") || "").trim().toLowerCase();
 
   if (!nombre || !email) return { ok: false, message: "Completa el nombre y el correo." };
+  const errNombre = errorNombrePersona(nombre);
+  if (errNombre) return { ok: false, message: errNombre };
   if (!EMAIL_RE.test(email) || !isAllowedEmail(email)) return { ok: false, message: "Solo se permiten correos institucionales @inacapmail.cl." };
   if (isSuperAdminEmail(email)) return { ok: false, message: "Ese correo es el de la cuenta del super administrador." };
   if (await prisma.user.findUnique({ where: { email } })) return { ok: false, message: "Ya existe una cuenta con ese correo." };

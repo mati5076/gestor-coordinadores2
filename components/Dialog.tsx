@@ -25,7 +25,7 @@ export type DialogOptions = {
    * Campo de texto obligatorio que se dibuja entre el título y el mensaje (p. ej. el motivo de una eliminación).
    * El botón de confirmar queda deshabilitado hasta que el texto tenga al menos `minLength` caracteres.
    */
-  reason?: { label: string; placeholder?: string; minLength?: number; maxLength?: number };
+  reason?: { label: string; placeholder?: string; minLength?: number; maxLength?: number; /** Validación extra: devuelve el mensaje de error o null si el texto es válido. */ validate?: (texto: string) => string | null };
 };
 
 type Pending = DialogOptions & { id: number; kind: "confirm" | "alert"; resolve: (v: boolean, reason?: string) => void };
@@ -60,7 +60,9 @@ function DialogView({ d, onClose }: { d: Pending; onClose: (ok: boolean, reason?
   const [leaving, setLeaving] = useState(false);
   const [reasonText, setReasonText] = useState("");
   const minLen = d.reason?.minLength ?? 5;
-  const reasonOk = !d.reason || reasonText.trim().length >= minLen;
+  // Con `validate` manda esa regla (p. ej. exigir letras); si no, solo el largo mínimo.
+  const reasonError = !d.reason ? null : d.reason.validate ? d.reason.validate(reasonText) : reasonText.trim().length < minLen ? `Obligatorio: escribe al menos ${minLen} caracteres para poder continuar.` : null;
+  const reasonOk = !d.reason || reasonError === null;
 
   const close = useCallback((ok: boolean, reason?: string) => {
     setLeaving(true);
@@ -100,7 +102,7 @@ function DialogView({ d, onClose }: { d: Pending; onClose: (ok: boolean, reason?
               onChange={(e) => setReasonText(e.target.value)}
             />
             <small className={reasonOk ? "ok" : ""}>
-              {reasonOk ? "✓ Motivo ingresado" : `Obligatorio: escribe al menos ${minLen} caracteres para poder continuar.`}
+              {reasonOk ? "✓ Motivo ingresado" : reasonError}
             </small>
           </div>
         )}

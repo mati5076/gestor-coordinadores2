@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { deleteStudent } from "@/app/estudiantes/actions";
 import { formatRut } from "@/lib/rut";
 import { useDialog } from "@/components/Dialog";
+import { errorMotivo, MOTIVO_MIN } from "@/lib/validacion";
 
 /** Diálogo de eliminación: el motivo va entre la pregunta y el RUT, y es obligatorio. Lo reutiliza el formulario de edición. */
 export function deleteDialogOptions(nombre: string, rut: string) {
   return {
     tone: "danger" as const,
     title: `¿Eliminar a ${nombre}?`,
-    reason: { label: "Motivo de eliminación", placeholder: "Ej: El estudiante se retiró de la carrera / registro duplicado…", minLength: 5 },
+    reason: { label: "Motivo de eliminación", placeholder: "Ej: El estudiante se retiró de la carrera / registro duplicado…", minLength: MOTIVO_MIN, validate: errorMotivo },
     message: <>RUT {formatRut(rut)}.<br />Saldrá de las listas, del panel y de las alertas, junto con todas sus atenciones. Quedará en <b>Estudiantes → Eliminados</b> y podrás restaurarlo (con sus atenciones) cuando quieras.</>,
     confirmText: "Eliminar",
   };

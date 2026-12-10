@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import TopNav from "@/components/TopNav";
 import Sidebar from "@/components/Sidebar";
@@ -19,29 +19,19 @@ export type SessionUser = {
 
 const AUTH_ROUTES = ["/login", "/cambiar-password"];
 
-export default function AppShell({ children, user }: { children: React.ReactNode; user: SessionUser | null }) {
+export default function AppShell({
+  children,
+  user,
+  riskyStudents,
+  auditAlerts,
+}: {
+  children: React.ReactNode;
+  user: SessionUser | null;
+  riskyStudents: RiskyStudent[];
+  /** Solo para el administrador: últimas modificaciones hechas por coordinadores (sus alertas son una bitácora de auditoría). */
+  auditAlerts?: AuditAlert[];
+}) {
   const pathname = usePathname();
-  // Avisos emergentes: se piden a /api/avisos DESPUÉS de pintar la página (antes bloqueaban la carga de todas las pantallas).
-  // Coordinadores → estudiantes en riesgo · administrador → últimas modificaciones de coordinadores (bitácora de auditoría).
-  const [riskyStudents, setRiskyStudents] = useState<RiskyStudent[]>([]);
-  const [auditAlerts, setAuditAlerts] = useState<AuditAlert[]>([]);
-  const logueado = !!user;
-  const esAuth = AUTH_ROUTES.includes(pathname);
-  useEffect(() => {
-    if (!logueado || esAuth) return;
-    let cancelado = false;
-    const t = window.setTimeout(() => {
-      fetch("/api/avisos", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { riskyStudents?: RiskyStudent[]; auditAlerts?: AuditAlert[] } | null) => {
-          if (cancelado || !d) return;
-          setRiskyStudents(d.riskyStudents ?? []);
-          setAuditAlerts(d.auditAlerts ?? []);
-        })
-        .catch(() => {});
-    }, 400);
-    return () => { cancelado = true; window.clearTimeout(t); };
-  }, [logueado, esAuth, pathname]);
   if (AUTH_ROUTES.includes(pathname)) {
     // Las pantallas de login y cambio de contraseña no llevan menús.
     return <DialogProvider>{children}</DialogProvider>;
@@ -63,7 +53,7 @@ export default function AppShell({ children, user }: { children: React.ReactNode
       </div>
 
       <RiskAlertToasts students={riskyStudents} userKey={user?.email ?? ""} />
-      {user?.isAdmin && <AuditAlertToasts alerts={auditAlerts} userKey={user.email} />}
+      {user?.isAdmin && <AuditAlertToasts alerts={auditAlerts ?? []} userKey={user.email} />}
       <GuidedTour user={user} />
     </div>
     </DialogProvider>

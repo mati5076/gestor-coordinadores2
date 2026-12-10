@@ -1,6 +1,6 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 import { requireScope, assertStudentAccess, errorSinPermiso, type Scope } from "@/lib/scope";
 import { coordinadoresDeAtencion } from "@/lib/coordinadores";
 import { coordinadoresDeCarrera } from "@/lib/logic";

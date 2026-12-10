@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSuperAdminSession } from "@/lib/session";
 import { isSuperAdminEmail } from "@/lib/auth";
 import { registrarBitacora } from "@/lib/bitacora";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 
 /** `id` es la cuenta a la que se refiere el mensaje: el panel lo muestra junto a esa fila. */
 export type RolState = { ok: boolean; message: string; id?: string } | undefined;

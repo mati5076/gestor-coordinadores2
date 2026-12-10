@@ -6,7 +6,7 @@ import { MODALIDADES } from "@/lib/logic";
 import { getScope, errorSinPermiso } from "@/lib/scope";
 import { normalizeRut, formatRut } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
-import { revalidatePath } from "@/lib/revalidar";
+import { revalidatePath } from "next/cache";
 
 export type ImportResult = {
   ok: boolean;
