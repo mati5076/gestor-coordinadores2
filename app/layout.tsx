@@ -2,9 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
 import { getSession } from "@/lib/session";
-import { getHighRiskStudents } from "@/lib/risk-alerts";
 import { getScopeForUser } from "@/lib/scope";
-import { getUltimasModificacionesDeCoordinadores } from "@/lib/auditoria";
 
 export const metadata: Metadata = {
   title: "Seguimiento — Gestión de Atención Estudiantil",
@@ -25,10 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         permisos: { eliminar: scope.permisos.eliminar, importar: scope.permisos.importar, exportar: scope.permisos.exportar },
       }
     : null;
-  // Los coordinadores reciben avisos de alumnos en riesgo; las alertas del administrador son una bitácora de auditoría
-  // de lo que modifican los coordinadores (ver lib/auditoria.ts), así que a él no se le avisa del riesgo.
-  const riskyStudents = scope && !scope.isAdmin ? await getHighRiskStudents(scope) : [];
-  const auditAlerts = scope?.isAdmin ? await getUltimasModificacionesDeCoordinadores(20) : [];
+  // Los avisos emergentes los pide el navegador después de mostrar la página (ver AppShell y app/api/avisos).
 
   return (
     <html lang="es" suppressHydrationWarning>
@@ -42,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
-        <AppShell user={user} riskyStudents={riskyStudents} auditAlerts={auditAlerts}>
+        <AppShell user={user}>
           {children}
         </AppShell>
       </body>

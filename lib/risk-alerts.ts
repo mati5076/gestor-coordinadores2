@@ -1,6 +1,5 @@
-import { prisma } from "@/lib/prisma";
 import { computeRisk } from "@/lib/logic";
-import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import { datosDelAlcance } from "@/lib/alcance-datos";
 import type { Scope } from "@/lib/scope";
 
 export type RiskyStudent = { rut: string; nombre: string; nivel: "amarillo" | "rojo"; carrera: string; matricula: string };
@@ -15,14 +14,10 @@ export type RiskyStudent = { rut: string; nombre: string; nivel: "amarillo" | "r
  * sin `scope` (p. ej. el correo del cron) se consideran todos.
  */
 export async function getHighRiskStudents(scope?: Pick<Scope, "studentWhere" | "atencionWhere">): Promise<RiskyStudent[]> {
-  const [studentsRaw, atencionesRaw] = await Promise.all([
-    // Sin `scope` (p. ej. el correo del cron) se consideran todos, pero nunca los eliminados.
-    prisma.student.findMany({ where: scope?.studentWhere ?? { deletedAt: null }, include: withMaterias }),
-    prisma.atencion.findMany({ where: scope?.atencionWhere ?? { deletedAt: null, student: { deletedAt: null } } }),
-  ]);
-
-  const students = studentsRaw.map(toStudentDTO);
-  const atenciones = atencionesRaw.map(toAtencionDTO);
+  // Sin `scope` (p. ej. el correo del cron) se consideran todos, pero nunca los eliminados.
+  const { students, todas: atenciones } = await datosDelAlcance(
+    scope ?? { studentWhere: { deletedAt: null }, atencionWhere: { deletedAt: null, student: { deletedAt: null } } },
+  );
 
   const out: RiskyStudent[] = [];
   for (const s of students) {

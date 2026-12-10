@@ -4,6 +4,7 @@ import { RISK_LABEL, RiskLevel, MateriaDTO, modalidadLabel } from "@/lib/logic";
 import type { SheetSpec } from "@/lib/xlsx";
 import { formatRut } from "@/lib/rut";
 import { fmtSegundos } from "@/lib/duration";
+import { atencionesParaExportar } from "@/app/estudiantes/export-actions";
 
 export type StudentRow = {
   /** RUT normalizado: clave primaria del estudiante. */
@@ -84,7 +85,7 @@ const ExcelIcon = () => (
 );
 
 /** Botón "Exportar" con menú: CSV o Excel. Exporta solo los estudiantes que se están viendo (con búsqueda y filtros aplicados). */
-export default function StudentExport({ students, atenciones }: { students: StudentRow[]; atenciones: AtencionRow[] }) {
+export default function StudentExport({ students }: { students: StudentRow[] }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -147,7 +148,7 @@ export default function StudentExport({ students, atenciones }: { students: Stud
       ];
 
       // Segunda tabla: el historial de atenciones de los estudiantes exportados
-      const atRows = atenciones
+      const atRows = (await atencionesParaExportar())
         .filter((a) => byRut.has(a.studentRut))
         .sort((a, b) => b.fecha.localeCompare(a.fecha))
         .map((a) => {

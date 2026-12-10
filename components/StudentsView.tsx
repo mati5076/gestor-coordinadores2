@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RiskChip, initials, fmtDate } from "@/components/ui";
 import StudentFormModal from "@/components/StudentFormModal";
 import DeleteStudentButton from "@/components/DeleteStudentButton";
-import StudentExport, { StudentRow, AtencionRow } from "@/components/StudentExport";
+import StudentExport, { StudentRow } from "@/components/StudentExport";
 import { formatRut, rutMatchesQuery } from "@/lib/rut";
 import { MODALIDADES, RiskLevel, asistenciaEstado, asistenciaMinimaDe, fmtPct } from "@/lib/logic";
 
@@ -22,6 +22,8 @@ const SearchIcon = () => (
 );
 
 const MAX_MATERIAS_VISIBLES = 3;
+// Filas por página: dibujar a todos los estudiantes a la vez es lo que más pesa en esta pantalla.
+const POR_PAGINA = 50;
 
 /** Materias del estudiante con su asistencia (en rojo/ámbar si está bajo el mínimo). Muestra 3 y "+N más". */
 function MateriasCell({ materias }: { materias: StudentRow["materias"] }) {
@@ -56,8 +58,8 @@ function MateriasCell({ materias }: { materias: StudentRow["materias"] }) {
   );
 }
 
-export default function StudentsView({ students, atenciones, carreras: carrerasEditables, canDelete = true, canExport = true }: {
-  students: StudentRow[]; atenciones: AtencionRow[]; carreras: string[];
+export default function StudentsView({ students, carreras: carrerasEditables, canDelete = true, canExport = true }: {
+  students: StudentRow[]; carreras: string[];
   /** Permisos que da el administrador (el servidor los vuelve a validar al eliminar). */
   canDelete?: boolean; canExport?: boolean;
 }) {
@@ -68,6 +70,9 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
   const [rendimiento, setRendimiento] = useState("todos");
   const [abandono, setAbandono] = useState("todos");
   const [modalidad, setModalidad] = useState<ModalidadFilter>("todas");
+  // Al cambiar la búsqueda o un filtro se vuelve a la primera página.
+  const filtros = JSON.stringify([query, riesgo, carrera, asistencia, modalidad, rendimiento, abandono]);
+  const [pag, setPag] = useState({ filtros: "", n: 0 });
 
   const carreras = useMemo(() => [...new Set(students.map((s) => s.carrera))].sort((a, b) => a.localeCompare(b)), [students]);
 
@@ -97,6 +102,10 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [students, query, riesgo, carrera, asistencia, modalidad, rendimiento, abandono]
   );
+  const paginas = Math.max(1, Math.ceil(list.length / POR_PAGINA));
+  const pagina = pag.filtros === filtros ? Math.min(pag.n, paginas - 1) : 0;
+  const irA = (n: number) => setPag({ filtros, n });
+
   const counts = useMemo(() => {
     const base = students.filter((s) => coincide(s, true));
     return {
@@ -139,7 +148,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
             <SearchIcon />
             <input type="search" placeholder="Buscar nombre, RUT, matrícula, carrera, materia…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar estudiantes" />
           </label>
-          {canExport && <StudentExport students={list} atenciones={atenciones} />}
+          {canExport && <StudentExport students={list} />}
         </div>
       </div>
 
@@ -191,7 +200,7 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
               <tr><th>Estudiante</th><th>Carrera</th><th>Materias</th><th>Riesgo</th><th>Atenciones</th><th>Última atención</th><th></th></tr>
             </thead>
             <tbody>
-              {list.map((s) => (
+              {list.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map((s) => (
                 <tr key={s.rut}>
                   <td>
                     <Link href={`/estudiantes/${s.rut}`} className="stu-name-cell">
@@ -218,6 +227,14 @@ export default function StudentsView({ students, atenciones, carreras: carrerasE
           </table>
         )}
       </div>
+
+      {paginas > 1 && (
+        <nav aria-label="Páginas de estudiantes" style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "flex-end", marginTop: 12 }}>
+          <button type="button" className="btn btn-sm" disabled={pagina === 0} onClick={() => irA(pagina - 1)}>← Anterior</button>
+          <span className="muted" style={{ fontSize: 12.5 }}>Página {pagina + 1} de {paginas}</span>
+          <button type="button" className="btn btn-sm" disabled={pagina >= paginas - 1} onClick={() => irA(pagina + 1)}>Siguiente →</button>
+        </nav>
+      )}
     </>
   );
 }

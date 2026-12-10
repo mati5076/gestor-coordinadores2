@@ -1,5 +1,5 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import TopNav from "@/components/TopNav";
 import Sidebar from "@/components/Sidebar";
@@ -22,16 +22,23 @@ const AUTH_ROUTES = ["/login", "/cambiar-password"];
 export default function AppShell({
   children,
   user,
-  riskyStudents,
-  auditAlerts,
 }: {
   children: React.ReactNode;
   user: SessionUser | null;
-  riskyStudents: RiskyStudent[];
-  /** Solo para el administrador: últimas modificaciones hechas por coordinadores (sus alertas son una bitácora de auditoría). */
-  auditAlerts?: AuditAlert[];
 }) {
   const pathname = usePathname();
+  // Avisos emergentes: se piden aparte para no retrasar la página. `null` = todavía no llegan (o falló la consulta).
+  const [avisos, setAvisos] = useState<{ riskyStudents: RiskyStudent[]; auditAlerts: AuditAlert[] } | null>(null);
+  const email = user?.email;
+  useEffect(() => {
+    if (!email || AUTH_ROUTES.includes(pathname)) { setAvisos(null); return; }
+    let vigente = true;
+    fetch("/api/avisos", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (vigente && d) setAvisos(d); })
+      .catch(() => {});
+    return () => { vigente = false; };
+  }, [email, pathname]);
   if (AUTH_ROUTES.includes(pathname)) {
     // Las pantallas de login y cambio de contraseña no llevan menús.
     return <DialogProvider>{children}</DialogProvider>;
@@ -52,8 +59,9 @@ export default function AppShell({
         <div className="main">{children}</div>
       </div>
 
-      <RiskAlertToasts students={riskyStudents} userKey={user?.email ?? ""} />
-      {user?.isAdmin && <AuditAlertToasts alerts={auditAlerts ?? []} userKey={user.email} />}
+      {/* Se montan solo con datos reales: una lista vacía provisional borraría el registro de avisos ya vistos. */}
+      {avisos && <RiskAlertToasts students={avisos.riskyStudents} userKey={user?.email ?? ""} />}
+      {avisos && user?.isAdmin && <AuditAlertToasts alerts={avisos.auditAlerts} userKey={user.email} />}
       <GuidedTour user={user} />
     </div>
     </DialogProvider>

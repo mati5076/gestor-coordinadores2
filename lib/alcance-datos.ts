@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { porPeticion } from "@/lib/por-peticion";
 import { prisma } from "@/lib/prisma";
 import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
 import type { StudentDTO, AtencionDTO } from "@/lib/logic";
@@ -36,7 +36,7 @@ async function leer(studentWhere: Scope["studentWhere"], atencionWhere: Scope["a
   return { students: studentsRaw.map(toStudentDTO), todas: atencionesRaw.map(toAtencionDTO) };
 }
 
-const porPeticion = cache(async (clave: string): Promise<DatosAlcance> => {
+const leerCompartido = porPeticion(async (clave: string): Promise<DatosAlcance> => {
   const now = Date.now();
   if (TTL_MS > 0) {
     const hit = store.get(clave);
@@ -56,5 +56,5 @@ const porPeticion = cache(async (clave: string): Promise<DatosAlcance> => {
 
 /** Estudiantes (con materias) y atenciones del alcance. Los arreglos devueltos son compartidos: NO se deben modificar. */
 export function datosDelAlcance(scope: Pick<Scope, "studentWhere" | "atencionWhere">): Promise<DatosAlcance> {
-  return porPeticion(JSON.stringify([scope.studentWhere, scope.atencionWhere]));
+  return leerCompartido(JSON.stringify([scope.studentWhere, scope.atencionWhere]));
 }

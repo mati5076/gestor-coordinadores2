@@ -19,6 +19,7 @@ export default function AtencionFormModal({
   const inicioRef = useRef<number | null>(null);
   const finRef = useRef<number | null>(null);
   const [error, setError] = useState("");
+  const primerContactoRef = useRef<HTMLInputElement>(null);
 
   // El responsable es una lista desplegable con los coordinadores que atienden la carrera del estudiante elegido.
   const [studentRut, setStudentRut] = useState(existing?.studentRut ?? presetStudentRut ?? "");
@@ -146,14 +147,22 @@ export default function AtencionFormModal({
                 <div className="field-row">
                   <div className="field">
                     <label>Estado del caso *</label>
-                    <select required name="estado" defaultValue={existing?.estado ?? "abierto"}>
+                    <select
+                      required
+                      name="estado"
+                      defaultValue={existing?.estado ?? "abierto"}
+                      onChange={(e) => {
+                        // En una atención nueva, cerrar el caso marca «resuelto en el primer contacto» (se puede desmarcar a mano).
+                        if (!isEdit && primerContactoRef.current) primerContactoRef.current.checked = e.target.value === "cerrado";
+                      }}
+                    >
                       <option value="abierto">Abierto</option><option value="seguimiento">En seguimiento</option><option value="cerrado">Cerrado</option>
                     </select>
                   </div>
                   <div className="field"><label>Seguimiento comprometido</label><input type="date" name="fechaSeguimientoComprometido" defaultValue={existing?.fechaSeguimientoComprometido ?? ""} /></div>
                 </div>
                 <div className="check-row">
-                  <input type="checkbox" id="pcChk" name="resueltoPrimerContacto" defaultChecked={existing?.resueltoPrimerContacto} />
+                  <input ref={primerContactoRef} type="checkbox" id="pcChk" name="resueltoPrimerContacto" defaultChecked={existing?.resueltoPrimerContacto} />
                   <label htmlFor="pcChk">Se resolvió en el primer contacto</label>
                 </div>
                 {existing?.fechaSeguimientoComprometido && (

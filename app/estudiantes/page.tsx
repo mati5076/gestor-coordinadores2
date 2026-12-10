@@ -1,4 +1,3 @@
-import { msToMinutes, timeToSeg } from "@/lib/duration";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { computeRisk } from "@/lib/logic";
@@ -11,8 +10,8 @@ import SegmentCrumbs from "@/components/SegmentCrumbs";
 import RestoreButton from "@/components/RestoreButton";
 import { fmtDateTime } from "@/lib/dates";
 import { formatRut } from "@/lib/rut";
-import type { StudentRow, AtencionRow } from "@/components/StudentExport";
-import { toStudentDTO, toAtencionDTO, withMaterias } from "@/lib/data";
+import type { StudentRow } from "@/components/StudentExport";
+import { datosDelAlcance } from "@/lib/alcance-datos";
 import { requireScope, carrerasDisponibles } from "@/lib/scope";
 import { buildHref } from "@/lib/nav";
 import { SIN_AREA, carrerasConArea, completarCatalogo, agruparPorArea, areaResolver, contar, pl } from "@/lib/segmentos";
@@ -85,32 +84,31 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
     );
   }
 
-  const [studentsRaw, atencionesRaw, carreras, carrerasArea] = await Promise.all([
-    prisma.student.findMany({ where: scope.studentWhere, include: withMaterias, orderBy: { nombre: "asc" } }),
-    prisma.atencion.findMany({ where: scope.atencionWhere }),
+  const [datos, carreras, carrerasArea] = await Promise.all([
+    datosDelAlcance(scope),
     carrerasDisponibles(scope),
     carrerasConArea(scope),
   ]);
-  const students = studentsRaw.map(toStudentDTO);
-  const atenciones = atencionesRaw.map(toAtencionDTO);
+  // Copia antes de ordenar: los datos del alcance se comparten entre peticiones.
+  const students = [...datos.students].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const atenciones = datos.todas;
+  // Cantidad y fecha de la última atención de cada estudiante, en una sola pasada.
+  const resumen = new Map<string, { n: number; ultima: string }>();
+  for (const a of atenciones) {
+    const r = resumen.get(a.studentRut);
+    if (!r) resumen.set(a.studentRut, { n: 1, ultima: a.fecha });
+    else { r.n++; if (a.fecha > r.ultima) r.ultima = a.fecha; }
+  }
 
   // Todo se calcula aquí, en el servidor; el componente cliente solo busca, filtra y exporta.
   const rows: StudentRow[] = students.map((s) => {
-    const ats = atenciones.filter((a) => a.studentRut === s.rut).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const r = resumen.get(s.rut);
     return {
       rut: s.rut, nombre: s.nombre, matricula: s.matricula, carrera: s.carrera, email: s.email ?? null, telefono: s.telefono ?? null,
       riesgoManual: s.riesgoManual, abandono: s.abandono, materias: s.materias,
-      riesgo: computeRisk(s, atenciones).level, nAtenciones: ats.length, ultimaAtencion: ats[0]?.fecha ?? null,
+      riesgo: computeRisk(s, atenciones).level, nAtenciones: r?.n ?? 0, ultimaAtencion: r?.ultima ?? null,
     };
   });
-  // Sin permiso de exportar, ni siquiera se envían al navegador los datos extra que solo usa la exportación (las atenciones).
-  const atRows: AtencionRow[] = !scope.permisos.exportar ? [] : atencionesRaw.map((a) => ({
-    studentRut: a.studentRut, fecha: a.fecha.toISOString().slice(0, 10), responsable: a.responsable, tipo: a.tipo, tema: a.tema,
-    duracionMin: msToMinutes(timeToSeg(a.duracion) * 1000), estado: a.estado, resueltoPrimerContacto: a.resueltoPrimerContacto,
-    fechaSeguimientoComprometido: a.fechaSeguimientoComprometido?.toISOString().slice(0, 10) ?? null,
-    fechaCierre: a.fechaCierre?.toISOString().slice(0, 10) ?? null, tiempoCierreSeg: a.tiempoCierreSeg, observaciones: a.observaciones, acuerdos: a.acuerdos,
-  }));
-
   const sinCarreras = !scope.isAdmin && (scope.carreras?.length ?? 0) === 0;
 
   // ── Segmentación: área → carrera (relaciones reales: Student.carrera → Carrera.area) ──
@@ -202,7 +200,7 @@ export default async function EstudiantesPage({ searchParams }: { searchParams: 
           (vista !== "" && lista.length === 0 ? (
             <div className="card empty-state">No hay estudiantes en este grupo.</div>
           ) : (
-            <StudentsView key={`${vista}|${areaSel}|${carreraSel}`} students={lista} atenciones={atRows} carreras={carreras} canDelete={scope.permisos.eliminar} canExport={scope.permisos.exportar} />
+            <StudentsView key={`${vista}|${areaSel}|${carreraSel}`} students={lista} carreras={carreras} canDelete={scope.permisos.eliminar} canExport={scope.permisos.exportar} />
           ))}
       </div>
     </>

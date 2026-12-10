@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { porPeticion } from "@/lib/por-peticion";
 import { getSession } from "@/lib/session";
 import { isAdminUser, isSuperAdminEmail } from "@/lib/auth";
 import { PERMISOS_ADMIN, MENSAJE_SIN_PERMISO, permisosDeUsuario, type Permisos, type PermisoClave } from "@/lib/permisos";
@@ -29,7 +30,13 @@ export type Scope = {
   studentEliminadosWhere: Prisma.StudentWhereInput;
 };
 
-export async function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
+export function getScopeForUser(user: { id: string; email: string; nombre: string }): Promise<Scope> {
+  return scopeDe(user.id, user.email, user.nombre);
+}
+
+// Argumentos sueltos (no un objeto) para que el layout y la página compartan la misma lectura.
+const scopeDe = porPeticion(async (id: string, email: string, nombre: string): Promise<Scope> => {
+  const user = { id, email, nombre };
   const u = await prisma.user.findUnique({
     where: { id: user.id },
     select: { esAdmin: true, carreras: { select: { nombre: true } }, permEliminar: true, permImportar: true, permExportar: true, panelOcultos: true },
@@ -50,7 +57,7 @@ export async function getScopeForUser(user: { id: string; email: string; nombre:
     atencionWhere: { deletedAt: null, student: { ...delAlcance, deletedAt: null } },
     studentEliminadosWhere: { ...delAlcance, deletedAt: { not: null } },
   };
-}
+});
 
 /** Alcance del usuario con sesión iniciada, o `null` si no hay sesión válida. */
 export async function getScope(): Promise<Scope | null> {

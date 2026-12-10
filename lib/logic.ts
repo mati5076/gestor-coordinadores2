@@ -139,6 +139,19 @@ export const todayStr = () => new Date().toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) =>
   Math.round((new Date(b + "T00:00:00").getTime() - new Date(a + "T00:00:00").getTime()) / 86400000);
 
+// Casos sin cerrar por estudiante. Se cuentan una sola vez por lista, en vez de recorrerla entera por cada estudiante.
+// La lista no debe modificarse después de usarla aquí.
+const abiertasPorLista = new WeakMap<AtencionDTO[], Map<string, number>>();
+function casosAbiertos(atenciones: AtencionDTO[], rut: string): number {
+  let m = abiertasPorLista.get(atenciones);
+  if (!m) {
+    m = new Map();
+    for (const a of atenciones) if (a.estado !== "cerrado") m.set(a.studentRut, (m.get(a.studentRut) ?? 0) + 1);
+    abiertasPorLista.set(atenciones, m);
+  }
+  return m.get(rut) ?? 0;
+}
+
 /** Calcula el nivel de riesgo de un estudiante (o usa el override manual). */
 export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { level: RiskLevel; manual: boolean; reasons: string[] } {
   if (student.riesgoManual) {
@@ -187,7 +200,7 @@ export function computeRisk(student: StudentDTO, atenciones: AtencionDTO[]): { l
     }
   }
 
-  const abiertas = atenciones.filter((a) => a.studentRut === student.rut && a.estado !== "cerrado").length;
+  const abiertas = casosAbiertos(atenciones, student.rut);
   if (abiertas >= 3) {
     score = Math.max(score, 2);
     reasons.push(`${abiertas} casos abiertos simultáneos.`);
