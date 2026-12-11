@@ -3,6 +3,7 @@ import { SESSION_COOKIE, verifySessionToken, safeNextPath } from "@/lib/auth";
 
 // Rutas accesibles sin haber iniciado sesión. Ya no hay registro público: las cuentas
 // de coordinadores las crea el administrador en /admin/usuarios.
+// a
 const PUBLIC_PATHS = ["/login", "/cambiar-password"];
 
 export async function middleware(req: NextRequest) {
