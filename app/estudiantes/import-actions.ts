@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session";
 import { parseCSV } from "@/lib/csv";
 import { MODALIDADES } from "@/lib/logic";
 import { getScope, errorSinPermiso } from "@/lib/scope";
-import { normalizeRut, formatRut } from "@/lib/rut";
+import { normalizeRut, formatRut, esRutListaNegra } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
 import { revalidatePath } from "@/lib/revalidar";
 
@@ -107,6 +107,7 @@ export async function importStudentsCSV(formData: FormData): Promise<ImportResul
     if (!nombre || !rutRaw || !carreraRaw) return errores.push({ fila, motivo: "Nombre, RUT y carrera son obligatorios." });
     const rut = normalizeRut(rutRaw);
     if (!rut) return errores.push({ fila, motivo: `RUT "${rutRaw}" inválido (revisa el dígito verificador; ej. 12.345.678-5).` });
+    if (esRutListaNegra(rut)) return errores.push({ fila, motivo: `RUT "${rutRaw}" no es asignable (RUT de prueba o con dígitos repetidos/secuenciales).` });
 
     // Carrera: debe existir en el catálogo (el administrador la crea sola) y ser de las que el usuario atiende.
     let carrera = catalogo.get(norm(carreraRaw));

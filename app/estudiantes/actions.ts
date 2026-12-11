@@ -4,7 +4,7 @@ import { revalidatePath } from "@/lib/revalidar";
 import { MODALIDADES } from "@/lib/logic";
 import { requireScope, assertStudentAccess, carrerasDisponibles, errorSinPermiso } from "@/lib/scope";
 import { randomBytes } from "crypto";
-import { normalizeRut, formatRut } from "@/lib/rut";
+import { normalizeRut, formatRut, esRutListaNegra, MSG_RUT_LISTA_NEGRA } from "@/lib/rut";
 import { registrarBitacora } from "@/lib/bitacora";
 import { errorMotivo } from "@/lib/validacion";
 
@@ -135,6 +135,7 @@ export async function createStudent(formData: FormData): Promise<StudentActionRe
   if (!d.nombre || !d.matricula) return { ok: false, message: "Nombre y matrícula son obligatorios." };
   const rut = normalizeRut(rutRaw);
   if (!rut) return { ok: false, message: rutRaw ? "El RUT no es válido (revisa el dígito verificador). Ejemplo: 12.345.678-5." : "El RUT es obligatorio." };
+  if (esRutListaNegra(rut)) return { ok: false, message: MSG_RUT_LISTA_NEGRA };
   if (!d.carrera) return { ok: false, message: "Selecciona la carrera." };
   if (!(await carrerasDisponibles(scope)).includes(d.carrera)) return { ok: false, message: "No puedes registrar estudiantes de esa carrera." };
   const parsed = parseMaterias(formData.get("materias"));
@@ -182,6 +183,7 @@ export async function updateStudent(rutActual: string, formData: FormData): Prom
   // si se cambió, el nuevo debe ser válido. El cambio se propaga solo a materias y atenciones (ON UPDATE CASCADE).
   const rutNuevo = rutRaw === "" || rutRaw === rutActual || rutRaw === formatRut(rutActual) ? rutActual : normalizeRut(rutRaw);
   if (!rutNuevo) return { ok: false, message: "El RUT no es válido (revisa el dígito verificador). Ejemplo: 12.345.678-5." };
+  if (rutNuevo !== rutActual && esRutListaNegra(rutNuevo)) return { ok: false, message: MSG_RUT_LISTA_NEGRA };
   if (!d.carrera) return { ok: false, message: "Selecciona la carrera." };
   const actual = await prisma.student.findUnique({ where: { rut: rutActual }, include: { materias: true } });
   if (!actual) return { ok: false, message: "El estudiante ya no existe." };
